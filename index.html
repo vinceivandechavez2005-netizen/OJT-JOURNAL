@@ -1,0 +1,3298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>OJT Field Journal</title>
+  <meta name="description" content="Offline-first On-the-Job Training daily task logger with photo compression, IndexedDB storage, and printable weekly accomplishment reports." />
+  <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0b1120" media="(prefers-color-scheme: dark)" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="OJT Journal" />
+  <!-- Inline SVG app icon so the single-file app always has a crisp favicon offline -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231d4ed8'/%3E%3Cpath d='M18 16h20l10 10v22a4 4 0 0 1-4 4H18a4 4 0 0 1-4-4V20a4 4 0 0 1 4-4z' fill='none' stroke='%23ffffff' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='M38 16v10h10M22 34h20M22 42h14' fill='none' stroke='%23ffffff' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+
+  <style>
+    /* =========================================================================
+       1. DESIGN TOKENS & AUTOMATIC LIGHT / DARK THEME
+       Follows the device's prefers-color-scheme setting automatically.
+       ========================================================================= */
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-2: #f1f5f9;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --text-subtle: #64748b;
+      --accent: #1d4ed8;
+      --accent-hover: #1e40af;
+      --accent-soft: #eff6ff;
+      --accent-fg: #ffffff;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --success: #0f766e;
+      --success-soft: #f0fdfa;
+      --warn: #b45309;
+      --warn-soft: #fffbeb;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --nav-height: 58px;
+      --header-height: 48px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1120;
+        --surface: #111827;
+        --surface-2: #1e293b;
+        --border: #263244;
+        --border-strong: #334155;
+        --text: #f1f5f9;
+        --text-muted: #94a3b8;
+        --text-subtle: #64748b;
+        --accent: #3b82f6;
+        --accent-hover: #60a5fa;
+        --accent-soft: rgba(59, 130, 246, 0.14);
+        --accent-fg: #ffffff;
+        --danger: #f87171;
+        --danger-soft: rgba(248, 113, 113, 0.14);
+        --success: #2dd4bf;
+        --success-soft: rgba(45, 212, 191, 0.14);
+        --warn: #fbbf24;
+        --warn-soft: rgba(251, 191, 36, 0.14);
+        --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+        --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.45);
+      }
+    }
+
+    /* =========================================================================
+       2. BASE RESET & ACCESSIBILITY
+       ========================================================================= */
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.55;
+      background-color: var(--bg);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+      min-height: 100dvh;
+    }
+
+    h1, h2, h3, h4, p, ul, ol, figure {
+      margin: 0;
+    }
+
+    button, input, select, textarea {
+      font: inherit;
+      color: inherit;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* =========================================================================
+       3. APP SHELL: COMPACT TOP BAR, RESPONSIVE WORKSPACE, BOTTOM NAV
+       ========================================================================= */
+    .app-header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      height: var(--header-height);
+      background: color-mix(in srgb, var(--bg) 88%, transparent);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .app-header-inner {
+      max-width: 1120px;
+      height: 100%;
+      margin: 0 auto;
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand-title {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .header-meta {
+      font-size: 13px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .main-container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 16px 16px calc(var(--nav-height) + env(safe-area-inset-bottom, 0px) + 28px);
+    }
+
+    @media (min-width: 768px) {
+      .app-header-inner {
+        padding: 0 28px;
+      }
+      .main-container {
+        padding: 24px 28px calc(var(--nav-height) + 36px);
+      }
+    }
+
+    /* Fixed Bottom Navigation Bar */
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 40;
+      background: color-mix(in srgb, var(--surface) 92%, transparent);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-top: 1px solid var(--border);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    .bottom-nav-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      height: var(--nav-height);
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      align-items: stretch;
+    }
+
+    .nav-btn {
+      appearance: none;
+      background: transparent;
+      border: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      min-height: 48px;
+      padding: 6px 4px;
+      color: var(--text-subtle);
+      cursor: pointer;
+      transition: color 0.16s ease, transform 0.12s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .nav-btn svg {
+      width: 21px;
+      height: 21px;
+      stroke-width: 1.9;
+      flex-shrink: 0;
+    }
+
+    .nav-btn span {
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1;
+      white-space: nowrap;
+    }
+
+    .nav-btn.active {
+      color: var(--accent);
+    }
+
+    .nav-btn:active {
+      transform: scale(0.96);
+    }
+
+    /* =========================================================================
+       4. LAYOUT GRIDS, CARDS & TYPOGRAPHY
+       ========================================================================= */
+    .page-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px 16px;
+      margin-bottom: 18px;
+    }
+
+    .page-title {
+      font-size: clamp(20px, 2.6vw, 26px);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+      text-wrap: balance;
+    }
+
+    .page-subtitle {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .grid-two {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (min-width: 900px) {
+      .grid-two {
+        grid-template-columns: minmax(0, 1.45fr) minmax(300px, 0.85fr);
+        gap: 24px;
+      }
+      .grid-two-equal {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    @media (min-width: 768px) {
+      .card {
+        padding: 22px;
+      }
+    }
+
+    .card-title {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      margin-bottom: 4px;
+    }
+
+    .card-desc {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 16px;
+    }
+
+    .divider {
+      height: 1px;
+      background: var(--border);
+      margin: 16px 0;
+      border: 0;
+    }
+
+    .meta-line {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .meta-sep {
+      color: var(--border-strong);
+      user-select: none;
+    }
+
+    /* =========================================================================
+       5. PROGRESS BAR & STATS
+       ========================================================================= */
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .stat-block {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .stat-label {
+      font-size: 12px;
+      color: var(--text-subtle);
+    }
+
+    .stat-value {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 10px;
+      background: var(--surface-2);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      border-radius: 999px;
+      transition: width 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .progress-caption {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 8px;
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    /* =========================================================================
+       6. FORMS, TOUCH INPUTS & BUTTONS
+       ========================================================================= */
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+
+    @media (min-width: 600px) {
+      .form-row-2 {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+      }
+      .form-row-3 {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+      }
+    }
+
+    @media (max-width: 599px) {
+      .form-row-2, .form-row-3 {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 14px;
+      }
+      .form-row-time {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .field label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .field-hint {
+      font-size: 12px;
+      color: var(--text-subtle);
+    }
+
+    .input, .select, .textarea {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 12px;
+      background: var(--bg);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      color: var(--text);
+      font-size: 15px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .textarea {
+      min-height: 96px;
+      resize: vertical;
+      line-height: 1.5;
+    }
+
+    .input:focus, .select:focus, .textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    .hours-readout {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      font-size: 14px;
+    }
+
+    .hours-readout strong {
+      font-size: 16px;
+      color: var(--accent);
+    }
+
+    .btn {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 10px 18px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 1;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease, opacity 0.15s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn svg {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+    }
+
+    .btn-lg {
+      min-height: 48px;
+      padding: 12px 20px;
+      font-size: 15px;
+    }
+
+    .btn-block {
+      width: 100%;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: var(--accent-fg);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--text);
+      border-color: var(--border-strong);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--surface-2);
+    }
+
+    .btn-danger {
+      background: var(--danger-soft);
+      color: var(--danger);
+      border-color: color-mix(in srgb, var(--danger) 30%, transparent);
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--danger) 20%, transparent);
+    }
+
+    .btn-danger-solid {
+      background: var(--danger);
+      color: #ffffff;
+    }
+
+    .btn-ghost {
+      background: transparent;
+      color: var(--text-muted);
+    }
+
+    .btn-ghost:hover:not(:disabled) {
+      background: var(--surface-2);
+      color: var(--text);
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    /* =========================================================================
+       7. PHOTO UPLOADER & CAPTIONS
+       ========================================================================= */
+    .photo-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .photo-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .photo-item {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .photo-thumb-wrap {
+      position: relative;
+      aspect-ratio: 4 / 3;
+      background: var(--surface-2);
+      overflow: hidden;
+    }
+
+    .photo-thumb-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .photo-remove-btn {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: 40px;
+      height: 40px;
+      min-height: 40px;
+      padding: 0;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.78);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .photo-item-body {
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .photo-meta {
+      font-size: 11.5px;
+      color: var(--text-subtle);
+    }
+
+    .photo-caption-input {
+      min-height: 40px;
+      padding: 7px 10px;
+      font-size: 13px;
+    }
+
+    /* =========================================================================
+       8. JOURNAL LIST, SEARCH & WEEK GROUPS
+       ========================================================================= */
+    .filter-bar {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    @media (min-width: 640px) {
+      .filter-bar {
+        grid-template-columns: 1fr 190px auto;
+      }
+    }
+
+    .week-group {
+      margin-bottom: 24px;
+    }
+
+    .week-group-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 6px 12px;
+      padding-bottom: 8px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .week-group-title {
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .entry-list {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+
+    @media (min-width: 820px) {
+      .entry-list {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .entry-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: border-color 0.15s ease;
+    }
+
+    .entry-card:hover {
+      border-color: var(--border-strong);
+    }
+
+    .entry-card-title {
+      font-size: 16px;
+      font-weight: 700;
+      line-height: 1.3;
+      color: var(--text);
+    }
+
+    .entry-card-excerpt {
+      font-size: 14px;
+      color: var(--text-muted);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .entry-thumbs {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+    }
+
+    .entry-thumb {
+      width: 64px;
+      height: 48px;
+      border-radius: 6px;
+      object-fit: cover;
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .entry-actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: auto;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+
+    .entry-actions .btn {
+      min-height: 40px;
+      padding: 8px 12px;
+      font-size: 13px;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 40px 20px;
+      background: var(--surface);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-lg);
+      color: var(--text-muted);
+    }
+
+    .empty-state h3 {
+      font-size: 16px;
+      color: var(--text);
+      margin-bottom: 6px;
+    }
+
+    /* =========================================================================
+       9. WEEKLY REPORT (SCREEN + PRINT-READY A4 PAPER)
+       ========================================================================= */
+    .report-controls {
+      margin-bottom: 20px;
+    }
+
+    .report-paper {
+      background: #ffffff;
+      color: #0f172a;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      padding: 24px;
+      box-shadow: var(--shadow-md);
+      max-width: 840px;
+      margin: 0 auto;
+    }
+
+    @media (min-width: 768px) {
+      .report-paper {
+        padding: 40px 44px;
+      }
+    }
+
+    .report-cover {
+      border-bottom: 2px solid #0f172a;
+      padding-bottom: 18px;
+      margin-bottom: 22px;
+    }
+
+    .report-kicker {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: #1d4ed8;
+      margin-bottom: 4px;
+    }
+
+    .report-h1 {
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #0f172a;
+      margin-bottom: 14px;
+    }
+
+    .report-meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 8px 20px;
+      font-size: 13.5px;
+    }
+
+    .report-meta-item {
+      display: flex;
+      gap: 6px;
+    }
+
+    .report-meta-label {
+      color: #475569;
+      font-weight: 600;
+      min-width: 96px;
+    }
+
+    .report-section {
+      margin-bottom: 22px;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .report-h2 {
+      font-size: 15px;
+      font-weight: 700;
+      color: #0f172a;
+      border-bottom: 1px solid #cbd5e1;
+      padding-bottom: 5px;
+      margin-bottom: 10px;
+    }
+
+    .report-p {
+      font-size: 14px;
+      line-height: 1.6;
+      color: #1e293b;
+      white-space: pre-wrap;
+    }
+
+    .report-list {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 14px;
+      line-height: 1.6;
+      color: #1e293b;
+    }
+
+    .report-list li + li {
+      margin-top: 4px;
+    }
+
+    .report-day {
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 16px 18px;
+      margin-top: 18px;
+      background: #ffffff;
+    }
+
+    .report-day-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 6px 16px;
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 8px;
+      margin-bottom: 12px;
+    }
+
+    .report-day-date {
+      font-size: 15px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    .report-day-hours {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: #1d4ed8;
+    }
+
+    .report-day-field {
+      margin-bottom: 10px;
+    }
+
+    .report-day-field strong {
+      display: block;
+      font-size: 12px;
+      color: #475569;
+      margin-bottom: 2px;
+    }
+
+    .report-photos-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .report-photo-figure {
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      padding: 8px;
+      background: #f8fafc;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .report-photo-figure img {
+      width: 100%;
+      max-height: 260px;
+      object-fit: contain;
+      border-radius: 4px;
+      display: block;
+      background: #ffffff;
+    }
+
+    .report-photo-caption {
+      margin-top: 6px;
+      font-size: 12.5px;
+      color: #334155;
+      line-height: 1.4;
+    }
+
+    /* =========================================================================
+       10. IN-PAGE MODALS, SETUP SCREEN & TOASTS (ZERO BROWSER POPUPS)
+       ========================================================================= */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(15, 23, 42, 0.58);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 0;
+    }
+
+    @media (min-width: 640px) {
+      .modal-backdrop {
+        align-items: center;
+        padding: 20px;
+      }
+    }
+
+    .modal-panel {
+      width: 100%;
+      max-width: 620px;
+      max-height: 90dvh;
+      overflow-y: auto;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 20px 20px 0 0;
+      padding: 20px 18px calc(20px + env(safe-area-inset-bottom, 0px));
+      box-shadow: var(--shadow-md);
+    }
+
+    @media (min-width: 640px) {
+      .modal-panel {
+        border-radius: var(--radius-lg);
+        padding: 24px;
+      }
+      .modal-panel.modal-sm {
+        max-width: 440px;
+      }
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .modal-title {
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.3;
+    }
+
+    .toast-region {
+      position: fixed;
+      top: calc(var(--header-height) + 10px);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 80;
+      width: min(92vw, 460px);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .toast {
+      pointer-events: auto;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      box-shadow: var(--shadow-md);
+      font-size: 13.5px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .toast-success { border-color: var(--success); }
+    .toast-error { border-color: var(--danger); color: var(--danger); }
+    .toast-warn { border-color: var(--warn); }
+
+    .banner-inline {
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      font-size: 13.5px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .banner-warn {
+      background: var(--warn-soft);
+      border-color: color-mix(in srgb, var(--warn) 35%, transparent);
+    }
+
+    /* =========================================================================
+       11. PRINT STYLESHEET (@media print) — A4, DAY PAGE BREAKS, INTACT PHOTOS
+       ========================================================================= */
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 14mm 14mm 16mm 14mm;
+      }
+
+      body {
+        background: #ffffff !important;
+        color: #0f172a !important;
+        font-size: 11pt;
+      }
+
+      .app-header,
+      .bottom-nav,
+      .no-print,
+      .toast-region,
+      .modal-backdrop,
+      #view-today,
+      #view-journal,
+      #view-settings {
+        display: none !important;
+      }
+
+      #view-report {
+        display: block !important;
+      }
+
+      .main-container {
+        max-width: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+
+      .report-paper {
+        border: 0 !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        max-width: none !important;
+      }
+
+      .report-day {
+        break-before: page;
+        page-break-before: always;
+        border: 1px solid #cbd5e1;
+        margin-top: 0;
+        padding: 14px 16px;
+      }
+
+      .report-photo-figure {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+
+      .report-photo-figure img {
+        max-height: 92mm;
+        object-fit: contain;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- =======================================================================
+       TOP BAR
+       ======================================================================= -->
+  <header class="app-header no-print">
+    <div class="app-header-inner">
+      <div class="brand-title">OJT Field Journal</div>
+      <div class="header-meta tabular" id="header-status">Loading local journal...</div>
+    </div>
+  </header>
+
+  <!-- Toast notifications -->
+  <div class="toast-region no-print" id="toast-region" aria-live="polite"></div>
+
+  <!-- =======================================================================
+       MAIN WORKSPACE
+       ======================================================================= -->
+  <main class="main-container">
+    <!-- Storage / Offline warning banner -->
+    <div class="banner-inline banner-warn hidden no-print" id="offline-banner">
+      <span>Offline mode active. All entries and photos save directly on this device.</span>
+    </div>
+
+    <!-- =====================================================================
+         TAB 1: TODAY (Progress + Daily Entry Form + Today's Logged Entries)
+         ===================================================================== -->
+    <section id="view-today" class="tab-view" aria-label="Today">
+      <div class="page-head">
+        <div>
+          <h1 class="page-title" id="today-heading">Today's Log</h1>
+          <p class="page-subtitle" id="today-subheading">Document tasks, hours rendered, and field photos.</p>
+        </div>
+      </div>
+
+      <div class="grid-two">
+        <!-- Entry Form Card -->
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:14px;">
+            <div>
+              <h2 class="card-title" id="form-mode-title">New Daily Entry</h2>
+              <p class="card-desc" style="margin-bottom:0;">Saved offline to IndexedDB on your device.</p>
+            </div>
+            <button type="button" class="btn btn-secondary hidden" id="btn-cancel-edit">Cancel Edit</button>
+          </div>
+
+          <form id="entry-form" class="form-grid" novalidate>
+            <input type="hidden" id="entry-id" />
+
+            <div class="form-row-2">
+              <div class="field">
+                <label for="entry-date">Date</label>
+                <input type="date" id="entry-date" class="input tabular" required />
+              </div>
+              <div class="field">
+                <label for="entry-break">Break Deduction (minutes)</label>
+                <input type="number" id="entry-break" class="input tabular" min="0" max="240" step="15" value="60" />
+              </div>
+            </div>
+
+            <div class="form-row-time form-row-2">
+              <div class="field">
+                <label for="entry-time-in">Time In</label>
+                <input type="time" id="entry-time-in" class="input tabular" value="08:00" required />
+              </div>
+              <div class="field">
+                <label for="entry-time-out">Time Out</label>
+                <input type="time" id="entry-time-out" class="input tabular" value="17:00" required />
+              </div>
+            </div>
+
+            <div class="hours-readout">
+              <span>Computed Hours Rendered</span>
+              <strong class="tabular" id="computed-hours-display">8.00 hrs</strong>
+            </div>
+
+            <div class="form-row-2">
+              <div class="field">
+                <label for="entry-department">Department / Section</label>
+                <input type="text" id="entry-department" class="input" placeholder="e.g. IT Infrastructure" />
+              </div>
+              <div class="field">
+                <label for="entry-supervisor">Supervisor's Name</label>
+                <input type="text" id="entry-supervisor" class="input" placeholder="e.g. Engr. Maria Santos" />
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="entry-title">Task Title</label>
+              <input type="text" id="entry-title" class="input" placeholder="e.g. Configured network switches and VLANs" required />
+            </div>
+
+            <div class="field">
+              <label for="entry-description">Detailed Description of What I Did</label>
+              <textarea id="entry-description" class="textarea" rows="4" placeholder="Describe the steps you performed, deliverables, and observations..." required></textarea>
+            </div>
+
+            <div class="field">
+              <label for="entry-tools">Tools / Equipment / Software Used</label>
+              <input type="text" id="entry-tools" class="input" placeholder="e.g. Cisco Packet Tracer, PuTTY, Crimping Tool, Excel" />
+            </div>
+
+            <div class="field">
+              <label for="entry-learned">What I Learned</label>
+              <textarea id="entry-learned" class="textarea" rows="3" placeholder="Key concepts, technical skills, or workplace practices gained today..."></textarea>
+            </div>
+
+            <div class="field">
+              <label for="entry-problems">Problems Encountered &amp; How I Solved Them</label>
+              <textarea id="entry-problems" class="textarea" rows="3" placeholder="Any blockers, errors, or challenges faced and how you resolved them..."></textarea>
+            </div>
+
+            <!-- Photos Section -->
+            <div class="field">
+              <label>Task Photos (auto-compressed to max 1280px)</label>
+              <div class="photo-actions">
+                <button type="button" class="btn btn-secondary" id="btn-pick-gallery">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+                  Gallery
+                </button>
+                <button type="button" class="btn btn-secondary" id="btn-take-photo">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+                  Take Photo
+                </button>
+              </div>
+              <input type="file" id="input-gallery" accept="image/*" multiple class="sr-only" />
+              <input type="file" id="input-camera" accept="image/*" capture="environment" class="sr-only" />
+              <span class="field-hint" id="photo-status-hint">Attach photos from your phone camera or gallery and add captions below.</span>
+              <div id="form-photo-grid" class="photo-grid"></div>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-lg btn-block" id="btn-save-entry">
+              Save Daily Entry
+            </button>
+          </form>
+        </div>
+
+        <!-- Sidebar: OJT Progress + Today's Entries -->
+        <div style="display:flex; flex-direction:column; gap:18px;">
+          <div class="card">
+            <h2 class="card-title">OJT Progress</h2>
+            <p class="card-desc" id="progress-profile-line">Set your profile in Settings to track required hours.</p>
+            <div class="stats-row">
+              <div class="stat-block">
+                <span class="stat-label">Rendered</span>
+                <span class="stat-value tabular" id="stat-hours">0.0 hrs</span>
+              </div>
+              <div class="stat-block">
+                <span class="stat-label">Required</span>
+                <span class="stat-value tabular" id="stat-required">486 hrs</span>
+              </div>
+              <div class="stat-block">
+                <span class="stat-label">Days Logged</span>
+                <span class="stat-value tabular" id="stat-days">0</span>
+              </div>
+            </div>
+            <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="today-progress-track">
+              <div class="progress-fill" id="today-progress-fill"></div>
+            </div>
+            <div class="progress-caption tabular">
+              <span id="stat-percent">0.0% complete</span>
+              <span id="stat-remaining">486.0 hrs remaining</span>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2 class="card-title">Logged for Selected Date</h2>
+            <p class="card-desc" id="selected-date-label">Entries matching the date in the form.</p>
+            <div id="today-entries-list" style="display:flex; flex-direction:column; gap:10px;"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         TAB 2: JOURNAL (Search, Filter, Grouped by Week, View/Edit/Delete)
+         ===================================================================== -->
+    <section id="view-journal" class="tab-view hidden" aria-label="Journal">
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">Daily Journal</h1>
+          <p class="page-subtitle" id="journal-count-line">All logged entries grouped by week.</p>
+        </div>
+      </div>
+
+      <div class="filter-bar">
+        <input type="search" id="journal-search" class="input" placeholder="Search tasks, tools, learned, supervisor..." aria-label="Search journal entries" />
+        <input type="date" id="journal-date-filter" class="input tabular" aria-label="Filter by date" />
+        <button type="button" class="btn btn-secondary" id="btn-clear-filters">Clear</button>
+      </div>
+
+      <div id="journal-groups"></div>
+    </section>
+
+    <!-- =====================================================================
+         TAB 3: WEEKLY REPORT (Pick Week, Reflection, Print/PDF, Export HTML)
+         ===================================================================== -->
+    <section id="view-report" class="tab-view hidden" aria-label="Weekly Report">
+      <div class="page-head no-print">
+        <div>
+          <h1 class="page-title">Weekly Accomplishment Report</h1>
+          <p class="page-subtitle">Auto-compiled Monday–Sunday report ready for printing or PDF export.</p>
+        </div>
+      </div>
+
+      <div class="card report-controls no-print">
+        <div class="form-grid">
+          <div class="form-row-2" style="align-items:end;">
+            <div class="field">
+              <label for="report-week-select">Select Week (Mon – Sun)</label>
+              <select id="report-week-select" class="select tabular"></select>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn btn-primary btn-lg" id="btn-print-report" style="flex:1;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+                Print / Save as PDF
+              </button>
+              <button type="button" class="btn btn-secondary btn-lg" id="btn-download-report-html" style="flex:1;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                Download as HTML
+              </button>
+            </div>
+          </div>
+
+          <div class="field">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <label for="report-reflection">Weekly Reflection (included in report)</label>
+              <span class="field-hint" id="reflection-save-status">Auto-saved locally</span>
+            </div>
+            <textarea id="report-reflection" class="textarea" rows="3" placeholder="Write your personal reflection on what went well this week, key takeaways, and goals for next week..."></textarea>
+          </div>
+        </div>
+      </div>
+
+      <!-- Rendered A4 Report -->
+      <article id="report-paper" class="report-paper"></article>
+    </section>
+
+    <!-- =====================================================================
+         TAB 4: SETTINGS (Profile, Progress, Backup Export/Import, PWA Install)
+         ===================================================================== -->
+    <section id="view-settings" class="tab-view hidden" aria-label="Settings">
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">Profile &amp; Settings</h1>
+          <p class="page-subtitle">Student details, OJT hour target, JSON backup, and home screen install.</p>
+        </div>
+      </div>
+
+      <div class="grid-two">
+        <!-- Profile Form -->
+        <div class="card">
+          <h2 class="card-title">Student &amp; Company Profile</h2>
+          <p class="card-desc">Used to auto-fill daily entries, number your weeks, and generate report covers.</p>
+          <form id="profile-form" class="form-grid">
+            <div class="form-row-2">
+              <div class="field">
+                <label for="prof-name">Student Full Name</label>
+                <input type="text" id="prof-name" class="input" placeholder="e.g. Juan Dela Cruz" required />
+              </div>
+              <div class="field">
+                <label for="prof-school">School / University</label>
+                <input type="text" id="prof-school" class="input" placeholder="e.g. State University" />
+              </div>
+            </div>
+            <div class="form-row-2">
+              <div class="field">
+                <label for="prof-course">Course / Program</label>
+                <input type="text" id="prof-course" class="input" placeholder="e.g. BS Information Technology" />
+              </div>
+              <div class="field">
+                <label for="prof-company">Host Company Name</label>
+                <input type="text" id="prof-company" class="input" placeholder="e.g. Acme Tech Solutions Inc." />
+              </div>
+            </div>
+            <div class="form-row-2">
+              <div class="field">
+                <label for="prof-department">Default Department</label>
+                <input type="text" id="prof-department" class="input" placeholder="e.g. Systems Engineering" />
+              </div>
+              <div class="field">
+                <label for="prof-supervisor">Default Supervisor Name</label>
+                <input type="text" id="prof-supervisor" class="input" placeholder="e.g. Engr. Maria Santos" />
+              </div>
+            </div>
+            <div class="form-row-2">
+              <div class="field">
+                <label for="prof-start-date">OJT Start Date</label>
+                <input type="date" id="prof-start-date" class="input tabular" required />
+              </div>
+              <div class="field">
+                <label for="prof-required-hours">Required Total Hours</label>
+                <input type="number" id="prof-required-hours" class="input tabular" min="1" step="1" value="486" required />
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg">Save Profile Settings</button>
+          </form>
+        </div>
+
+        <!-- Right Column: Progress, Backup, PWA -->
+        <div style="display:flex; flex-direction:column; gap:18px;">
+          <div class="card">
+            <h2 class="card-title">Hours &amp; Storage Overview</h2>
+            <p class="card-desc">All records stay on this device inside IndexedDB.</p>
+            <div class="stats-row">
+              <div class="stat-block">
+                <span class="stat-label">Hours Logged</span>
+                <span class="stat-value tabular" id="set-hours">0.0</span>
+              </div>
+              <div class="stat-block">
+                <span class="stat-label">Days Logged</span>
+                <span class="stat-value tabular" id="set-days">0</span>
+              </div>
+              <div class="stat-block">
+                <span class="stat-label">Photos</span>
+                <span class="stat-value tabular" id="set-photos">0</span>
+              </div>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="set-progress-fill"></div>
+            </div>
+            <div class="progress-caption tabular">
+              <span id="set-progress-text">0 / 486 hrs (0%)</span>
+              <span id="set-storage-size">~0 KB used</span>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2 class="card-title">Backup &amp; Restore</h2>
+            <p class="card-desc">Download a full JSON backup (including photos) before clearing browser data or switching phones.</p>
+            <div class="form-grid">
+              <button type="button" class="btn btn-primary btn-lg btn-block" id="btn-export-backup">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                Export Backup (.json)
+              </button>
+              <button type="button" class="btn btn-secondary btn-lg btn-block" id="btn-import-backup">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                Import Backup (.json)
+              </button>
+              <input type="file" id="input-import-backup" accept=".json,application/json" class="sr-only" />
+            </div>
+          </div>
+
+          <div class="card" id="pwa-install-card">
+            <h2 class="card-title">Install App (Offline Ready)</h2>
+            <p class="card-desc" id="pwa-status-text">Add OJT Field Journal to your phone's home screen for quick daily access.</p>
+            <div class="btn-row">
+              <button type="button" class="btn btn-secondary btn-block hidden" id="btn-pwa-install">Install to Home Screen</button>
+              <button type="button" class="btn btn-secondary btn-block hidden" id="btn-ios-guide">How to Install on iPhone / iPad</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- =======================================================================
+       BOTTOM NAVIGATION BAR
+       ======================================================================= -->
+  <nav class="bottom-nav no-print" aria-label="Primary Navigation">
+    <div class="bottom-nav-inner">
+      <button type="button" class="nav-btn active" data-tab="today" aria-current="page">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        <span>Today</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="journal">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+        <span>Journal</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="report">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        <span>Weekly Report</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>Settings</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- =======================================================================
+       IN-PAGE MODALS (One-time Setup, Entry Viewer, Confirm Dialog, iOS Guide)
+       ======================================================================= -->
+  <!-- One-time Setup Modal -->
+  <div id="setup-modal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="setup-title">
+    <div class="modal-panel">
+      <div class="modal-head">
+        <div>
+          <h2 class="modal-title" id="setup-title">Welcome to OJT Field Journal</h2>
+          <p class="page-subtitle" style="margin-top:4px;">Set up your training details once to auto-fill entries and weekly reports.</p>
+        </div>
+      </div>
+      <form id="setup-form" class="form-grid">
+        <div class="form-row-2">
+          <div class="field">
+            <label for="setup-name">Your Full Name</label>
+            <input type="text" id="setup-name" class="input" placeholder="e.g. Juan Dela Cruz" required />
+          </div>
+          <div class="field">
+            <label for="setup-school">School / University</label>
+            <input type="text" id="setup-school" class="input" placeholder="e.g. State University" />
+          </div>
+        </div>
+        <div class="form-row-2">
+          <div class="field">
+            <label for="setup-course">Course / Program</label>
+            <input type="text" id="setup-course" class="input" placeholder="e.g. BS Computer Science" />
+          </div>
+          <div class="field">
+            <label for="setup-company">Company Name</label>
+            <input type="text" id="setup-company" class="input" placeholder="e.g. Acme Tech Corp." />
+          </div>
+        </div>
+        <div class="form-row-2">
+          <div class="field">
+            <label for="setup-department">Department / Section</label>
+            <input type="text" id="setup-department" class="input" placeholder="e.g. Software Engineering" />
+          </div>
+          <div class="field">
+            <label for="setup-supervisor">Supervisor Name</label>
+            <input type="text" id="setup-supervisor" class="input" placeholder="e.g. Engr. Maria Santos" />
+          </div>
+        </div>
+        <div class="form-row-2">
+          <div class="field">
+            <label for="setup-start-date">OJT Start Date</label>
+            <input type="date" id="setup-start-date" class="input tabular" required />
+          </div>
+          <div class="field">
+            <label for="setup-required-hours">Required Total Hours</label>
+            <input type="number" id="setup-required-hours" class="input tabular" min="1" step="1" value="486" required />
+          </div>
+        </div>
+        <div class="btn-row" style="margin-top:6px;">
+          <button type="submit" class="btn btn-primary btn-lg" style="flex:1;">Save &amp; Start Logging</button>
+          <button type="button" class="btn btn-ghost btn-lg" id="btn-skip-setup">Skip for now</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Entry Detail Modal -->
+  <div id="detail-modal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+    <div class="modal-panel">
+      <div class="modal-head">
+        <div>
+          <h2 class="modal-title" id="detail-title">Entry Details</h2>
+          <div class="meta-line" id="detail-meta" style="margin-top:4px;"></div>
+        </div>
+        <button type="button" class="btn btn-ghost" id="btn-close-detail" aria-label="Close details">Close</button>
+      </div>
+      <div id="detail-body" style="display:flex; flex-direction:column; gap:14px;"></div>
+      <div class="btn-row" style="margin-top:18px; justify-content:flex-end;">
+        <button type="button" class="btn btn-danger" id="btn-detail-delete">Delete</button>
+        <button type="button" class="btn btn-primary" id="btn-detail-edit">Edit Entry</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- In-Page Confirmation Dialog (replaces window.confirm) -->
+  <div id="confirm-modal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="modal-panel modal-sm">
+      <div class="modal-head">
+        <h2 class="modal-title" id="confirm-title">Confirm Action</h2>
+      </div>
+      <p id="confirm-message" style="font-size:14.5px; color:var(--text-muted); margin-bottom:20px;"></p>
+      <div class="btn-row" style="justify-content:flex-end;">
+        <button type="button" class="btn btn-secondary" id="btn-confirm-cancel">Cancel</button>
+        <button type="button" class="btn btn-danger-solid" id="btn-confirm-ok">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- iOS Safari Install Guide Modal -->
+  <div id="ios-modal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="ios-title">
+    <div class="modal-panel modal-sm">
+      <div class="modal-head">
+        <h2 class="modal-title" id="ios-title">Install on iPhone or iPad</h2>
+      </div>
+      <ol style="padding-left:18px; font-size:14.5px; color:var(--text-muted); display:flex; flex-direction:column; gap:8px; margin-bottom:20px;">
+        <li>Open this page in <strong>Safari</strong>.</li>
+        <li>Tap the <strong>Share</strong> icon (square with upward arrow) in the Safari toolbar.</li>
+        <li>Scroll down and tap <strong>Add to Home Screen</strong>, then tap <strong>Add</strong>.</li>
+      </ol>
+      <button type="button" class="btn btn-primary btn-block" id="btn-close-ios">Got it</button>
+    </div>
+  </div>
+
+  <!-- =======================================================================
+       APPLICATION SCRIPT (Pure Vanilla JS + IndexedDB + Canvas Compression)
+       ======================================================================= -->
+  <script>
+    (() => {
+      'use strict';
+
+      /* ---------------------------------------------------------------------
+         1. CONSTANTS & IN-MEMORY STATE
+         --------------------------------------------------------------------- */
+      const DB_NAME = 'ojt_journal_db';
+      const DB_VERSION = 1;
+      const STORE_PROFILE = 'profile';
+      const STORE_ENTRIES = 'entries';
+      const STORE_REFLECTIONS = 'reflections';
+      const PROFILE_KEY = 'student_profile';
+
+      const state = {
+        db: null,
+        profile: null,
+        entries: [],         // Sorted newest-first by date + timeIn
+        reflections: {},     // Map of weekMonday (YYYY-MM-DD) -> { weekKey, text, updatedAt }
+        draftPhotos: [],     // Photos currently attached in the Today form
+        activeTab: 'today',
+        selectedWeekKey: null,
+        detailEntryId: null,
+        deferredInstallPrompt: null,
+      };
+
+      /* ---------------------------------------------------------------------
+         2. DATE, TIME & WEEK NUMBERING UTILITIES (Local Calendar Safe)
+         --------------------------------------------------------------------- */
+      function toLocalDateStr(date) {
+        const y = date.getFullYear();
+        const m = String(date.getMonth() + 1).padStart(2, '0');
+        const d = String(date.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      }
+
+      function parseLocalDate(dateStr) {
+        if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return new Date();
+        const [y, m, d] = dateStr.split('-').map(Number);
+        return new Date(y, m - 1, d);
+      }
+
+      function todayStr() {
+        return toLocalDateStr(new Date());
+      }
+
+      function getWeekMondayStr(dateStr) {
+        const d = parseLocalDate(dateStr);
+        const day = d.getDay(); // 0 = Sun, 1 = Mon ... 6 = Sat
+        const diff = day === 0 ? -6 : 1 - day;
+        const mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() + diff);
+        return toLocalDateStr(mon);
+      }
+
+      function getWeekSundayStr(mondayStr) {
+        const mon = parseLocalDate(mondayStr);
+        const sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
+        return toLocalDateStr(sun);
+      }
+
+      function addDaysStr(dateStr, days) {
+        const d = parseLocalDate(dateStr);
+        return toLocalDateStr(new Date(d.getFullYear(), d.getMonth(), d.getDate() + days));
+      }
+
+      function formatHumanDate(dateStr, includeWeekday = true) {
+        const d = parseLocalDate(dateStr);
+        return d.toLocaleDateString(undefined, {
+          weekday: includeWeekday ? 'short' : undefined,
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+        });
+      }
+
+      function formatShortRange(mondayStr) {
+        const mon = parseLocalDate(mondayStr);
+        const sun = parseLocalDate(getWeekSundayStr(mondayStr));
+        const mOpt = { month: 'short', day: 'numeric' };
+        const sOpt = { month: 'short', day: 'numeric', year: 'numeric' };
+        return `${mon.toLocaleDateString(undefined, mOpt)} – ${sun.toLocaleDateString(undefined, sOpt)}`;
+      }
+
+      function getWeekNumber(mondayStr) {
+        let baseDateStr = state.profile && state.profile.startDate ? state.profile.startDate : null;
+        if (!baseDateStr && state.entries.length > 0) {
+          // Fallback to earliest logged entry if no start date set
+          baseDateStr = state.entries[state.entries.length - 1].date;
+        }
+        if (!baseDateStr) baseDateStr = todayStr();
+        const baseMonday = parseLocalDate(getWeekMondayStr(baseDateStr));
+        const targetMonday = parseLocalDate(mondayStr);
+        const diffDays = Math.round((targetMonday.getTime() - baseMonday.getTime()) / 86400000);
+        return Math.floor(diffDays / 7) + 1;
+      }
+
+      function formatWeekLabel(mondayStr) {
+        const num = getWeekNumber(mondayStr);
+        const prefix = num >= 1 ? `Week ${num}` : `Pre-OJT (Week ${num})`;
+        return `${prefix} · ${formatShortRange(mondayStr)}`;
+      }
+
+      function computeHours(timeIn, timeOut, breakMinutes) {
+        if (!timeIn || !timeOut) return 0;
+        const [inH, inM] = timeIn.split(':').map(Number);
+        const [outH, outM] = timeOut.split(':').map(Number);
+        if (Number.isNaN(inH) || Number.isNaN(outH)) return 0;
+        let totalMins = (outH * 60 + outM) - (inH * 60 + inM);
+        if (totalMins < 0) totalMins += 24 * 60; // Handles overnight shifts cleanly
+        const brk = Math.max(0, Number(breakMinutes) || 0);
+        const netMins = Math.max(0, totalMins - brk);
+        return Math.round((netMins / 60) * 100) / 100;
+      }
+
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function uid() {
+        if (window.crypto && typeof crypto.randomUUID === 'function') {
+          return crypto.randomUUID();
+        }
+        return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+      }
+
+      /* ---------------------------------------------------------------------
+         3. TOASTS & IN-PAGE CONFIRMATION MODAL (No window.alert/confirm)
+         --------------------------------------------------------------------- */
+      function showToast(message, type = 'info', duration = 3600) {
+        const region = document.getElementById('toast-region');
+        const el = document.createElement('div');
+        el.className = `toast toast-${type}`;
+        el.innerHTML = `<span>${escapeHtml(message)}</span>`;
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'btn btn-ghost';
+        closeBtn.style.minHeight = '32px';
+        closeBtn.style.padding = '4px 8px';
+        closeBtn.style.fontSize = '12px';
+        closeBtn.textContent = 'Dismiss';
+        closeBtn.addEventListener('click', () => el.remove());
+        el.appendChild(closeBtn);
+        region.appendChild(el);
+        if (duration > 0) {
+          setTimeout(() => {
+            if (el.parentNode) el.remove();
+          }, duration);
+        }
+      }
+
+      function askConfirm({ title, message, confirmLabel = 'Confirm', danger = true }) {
+        return new Promise((resolve) => {
+          const modal = document.getElementById('confirm-modal');
+          const titleEl = document.getElementById('confirm-title');
+          const msgEl = document.getElementById('confirm-message');
+          const okBtn = document.getElementById('btn-confirm-ok');
+          const cancelBtn = document.getElementById('btn-confirm-cancel');
+
+          titleEl.textContent = title;
+          msgEl.textContent = message;
+          okBtn.textContent = confirmLabel;
+          okBtn.className = danger ? 'btn btn-danger-solid' : 'btn btn-primary';
+          modal.classList.remove('hidden');
+          cancelBtn.focus();
+
+          function cleanup(result) {
+            modal.classList.add('hidden');
+            okBtn.removeEventListener('click', onOk);
+            cancelBtn.removeEventListener('click', onCancel);
+            modal.removeEventListener('click', onBackdrop);
+            resolve(result);
+          }
+
+          function onOk() { cleanup(true); }
+          function onCancel() { cleanup(false); }
+          function onBackdrop(e) { if (e.target === modal) cleanup(false); }
+
+          okBtn.addEventListener('click', onOk);
+          cancelBtn.addEventListener('click', onCancel);
+          modal.addEventListener('click', onBackdrop);
+        });
+      }
+
+      /* ---------------------------------------------------------------------
+         4. INDEXEDDB STORAGE LAYER
+         --------------------------------------------------------------------- */
+      function openDatabase() {
+        return new Promise((resolve, reject) => {
+          if (!('indexedDB' in window)) {
+            reject(new Error('IndexedDB is not supported in this browser.'));
+            return;
+          }
+          const req = indexedDB.open(DB_NAME, DB_VERSION);
+          req.onupgradeneeded = (event) => {
+            const db = event.target.result;
+            if (!db.objectStoreNames.contains(STORE_PROFILE)) {
+              db.createObjectStore(STORE_PROFILE, { keyPath: 'id' });
+            }
+            if (!db.objectStoreNames.contains(STORE_ENTRIES)) {
+              const entryStore = db.createObjectStore(STORE_ENTRIES, { keyPath: 'id' });
+              entryStore.createIndex('date', 'date', { unique: false });
+            }
+            if (!db.objectStoreNames.contains(STORE_REFLECTIONS)) {
+              db.createObjectStore(STORE_REFLECTIONS, { keyPath: 'weekKey' });
+            }
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error || new Error('Failed to open IndexedDB.'));
+        });
+      }
+
+      function dbGetAll(storeName) {
+        return new Promise((resolve, reject) => {
+          const tx = state.db.transaction(storeName, 'readonly');
+          const store = tx.objectStore(storeName);
+          const req = store.getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      function dbGet(storeName, key) {
+        return new Promise((resolve, reject) => {
+          const tx = state.db.transaction(storeName, 'readonly');
+          const req = tx.objectStore(storeName).get(key);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      function dbPut(storeName, value) {
+        return new Promise((resolve, reject) => {
+          const tx = state.db.transaction(storeName, 'readwrite');
+          tx.objectStore(storeName).put(value);
+          tx.oncomplete = () => resolve(value);
+          tx.onerror = () => reject(tx.error || new Error('Database write failed.'));
+          tx.onabort = () => reject(tx.error || new Error('Database transaction aborted.'));
+        });
+      }
+
+      function dbDelete(storeName, key) {
+        return new Promise((resolve, reject) => {
+          const tx = state.db.transaction(storeName, 'readwrite');
+          tx.objectStore(storeName).delete(key);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      }
+
+      function handleStorageError(err, actionLabel) {
+        console.error(actionLabel, err);
+        if (err && (err.name === 'QuotaExceededError' || String(err.message).toLowerCase().includes('quota'))) {
+          showToast('Device storage is full. Export a JSON backup in Settings and remove old oversized entries.', 'error', 7000);
+        } else {
+          showToast(`${actionLabel}: ${err?.message || 'Unexpected storage error.'}`, 'error', 5000);
+        }
+      }
+
+      async function loadAllData() {
+        const [profile, entries, reflections] = await Promise.all([
+          dbGet(STORE_PROFILE, PROFILE_KEY),
+          dbGetAll(STORE_ENTRIES),
+          dbGetAll(STORE_REFLECTIONS),
+        ]);
+        state.profile = profile;
+        state.entries = sortEntriesNewestFirst(entries);
+        state.reflections = {};
+        for (const r of reflections) {
+          state.reflections[r.weekKey] = r;
+        }
+      }
+
+      function sortEntriesNewestFirst(list) {
+        return [...list].sort((a, b) => {
+          if (a.date !== b.date) return b.date.localeCompare(a.date);
+          if ((a.timeIn || '') !== (b.timeIn || '')) return (b.timeIn || '').localeCompare(a.timeIn || '');
+          return (b.createdAt || 0) - (a.createdAt || 0);
+        });
+      }
+
+      /* ---------------------------------------------------------------------
+         5. IMAGE COMPRESSION (Canvas -> JPEG max ~1280px wide)
+         --------------------------------------------------------------------- */
+      async function compressImageFile(file) {
+        if (!file || !file.type.startsWith('image/')) {
+          throw new Error('Selected file is not a valid image.');
+        }
+
+        const MAX_WIDTH = 1280;
+        const MAX_HEIGHT = 1600;
+        const QUALITY = 0.78;
+
+        let bitmap = null;
+        let objectUrl = null;
+
+        try {
+          if (typeof createImageBitmap === 'function') {
+            bitmap = await createImageBitmap(file);
+            let { width, height } = bitmap;
+            const scale = Math.min(1, MAX_WIDTH / width, MAX_HEIGHT / height);
+            const targetW = Math.max(1, Math.round(width * scale));
+            const targetH = Math.max(1, Math.round(height * scale));
+
+            const canvas = document.createElement('canvas');
+            canvas.width = targetW;
+            canvas.height = targetH;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, targetW, targetH);
+            ctx.drawImage(bitmap, 0, 0, targetW, targetH);
+
+            const dataUrl = canvas.toDataURL('image/jpeg', QUALITY);
+            const approxBytes = Math.round((dataUrl.length * 3) / 4);
+            return {
+              id: uid(),
+              dataUrl,
+              caption: '',
+              width: targetW,
+              height: targetH,
+              sizeBytes: approxBytes,
+            };
+          }
+
+          // Fallback for older browsers
+          objectUrl = URL.createObjectURL(file);
+          const img = await new Promise((res, rej) => {
+            const i = new Image();
+            i.onload = () => res(i);
+            i.onerror = () => rej(new Error('Could not decode image.'));
+            i.src = objectUrl;
+          });
+
+          const scale = Math.min(1, MAX_WIDTH / img.naturalWidth, MAX_HEIGHT / img.naturalHeight);
+          const targetW = Math.max(1, Math.round(img.naturalWidth * scale));
+          const targetH = Math.max(1, Math.round(img.naturalHeight * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = targetW;
+          canvas.height = targetH;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, targetW, targetH);
+          ctx.drawImage(img, 0, 0, targetW, targetH);
+          const dataUrl = canvas.toDataURL('image/jpeg', QUALITY);
+          return {
+            id: uid(),
+            dataUrl,
+            caption: '',
+            width: targetW,
+            height: targetH,
+            sizeBytes: Math.round((dataUrl.length * 3) / 4),
+          };
+        } finally {
+          if (bitmap && typeof bitmap.close === 'function') bitmap.close();
+          if (objectUrl) URL.revokeObjectURL(objectUrl);
+        }
+      }
+
+      async function handlePhotoFiles(fileList) {
+        const files = Array.from(fileList || []);
+        if (!files.length) return;
+        const hint = document.getElementById('photo-status-hint');
+        hint.textContent = `Compressing ${files.length} photo${files.length > 1 ? 's' : ''}...`;
+
+        let added = 0;
+        for (const file of files) {
+          try {
+            const compressed = await compressImageFile(file);
+            state.draftPhotos.push(compressed);
+            added++;
+          } catch (err) {
+            showToast(`Could not attach "${file.name}": ${err.message}`, 'error', 4500);
+          }
+        }
+        hint.textContent = 'Attach photos from your phone camera or gallery and add captions below.';
+        if (added > 0) {
+          renderDraftPhotos();
+          showToast(`Attached ${added} compressed photo${added > 1 ? 's' : ''}.`, 'success', 2200);
+        }
+      }
+
+      function renderDraftPhotos() {
+        const grid = document.getElementById('form-photo-grid');
+        grid.innerHTML = '';
+        state.draftPhotos.forEach((photo, idx) => {
+          const item = document.createElement('div');
+          item.className = 'photo-item';
+
+          const thumbWrap = document.createElement('div');
+          thumbWrap.className = 'photo-thumb-wrap';
+
+          const img = document.createElement('img');
+          img.src = photo.dataUrl;
+          img.alt = photo.caption || `Attachment ${idx + 1}`;
+          thumbWrap.appendChild(img);
+
+          const removeBtn = document.createElement('button');
+          removeBtn.type = 'button';
+          removeBtn.className = 'photo-remove-btn';
+          removeBtn.setAttribute('aria-label', 'Remove photo');
+          removeBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+          removeBtn.addEventListener('click', () => {
+            state.draftPhotos.splice(idx, 1);
+            renderDraftPhotos();
+          });
+          thumbWrap.appendChild(removeBtn);
+
+          const body = document.createElement('div');
+          body.className = 'photo-item-body';
+
+          const meta = document.createElement('span');
+          meta.className = 'photo-meta tabular';
+          const kb = Math.max(1, Math.round((photo.sizeBytes || 0) / 1024));
+          meta.textContent = `${photo.width || '?'}×${photo.height || '?'} · ~${kb} KB`;
+
+          const captionInput = document.createElement('input');
+          captionInput.type = 'text';
+          captionInput.className = 'input photo-caption-input';
+          captionInput.placeholder = 'Add photo caption...';
+          captionInput.value = photo.caption || '';
+          captionInput.addEventListener('input', (e) => {
+            state.draftPhotos[idx].caption = e.target.value;
+          });
+
+          body.appendChild(meta);
+          body.appendChild(captionInput);
+          item.appendChild(thumbWrap);
+          item.appendChild(body);
+          grid.appendChild(item);
+        });
+      }
+
+      /* ---------------------------------------------------------------------
+         6. NAVIGATION & RENDERING
+         --------------------------------------------------------------------- */
+      function switchTab(tabName) {
+        state.activeTab = tabName;
+        document.querySelectorAll('.tab-view').forEach((el) => {
+          el.classList.toggle('hidden', el.id !== `view-${tabName}`);
+        });
+        document.querySelectorAll('.nav-btn').forEach((btn) => {
+          const isActive = btn.dataset.tab === tabName;
+          btn.classList.toggle('active', isActive);
+          if (isActive) btn.setAttribute('aria-current', 'page');
+          else btn.removeAttribute('aria-current');
+        });
+
+        if (tabName === 'journal') renderJournal();
+        if (tabName === 'report') renderReportView();
+        if (tabName === 'settings') renderSettingsView();
+        if (tabName === 'today') renderTodaySidebar();
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      }
+
+      function computeTotals() {
+        let totalHours = 0;
+        let totalPhotos = 0;
+        const uniqueDays = new Set();
+        for (const e of state.entries) {
+          totalHours += Number(e.hours) || 0;
+          totalPhotos += (e.photos || []).length;
+          if (e.date) uniqueDays.add(e.date);
+        }
+        return {
+          totalHours: Math.round(totalHours * 100) / 100,
+          daysLogged: uniqueDays.size,
+          totalPhotos,
+        };
+      }
+
+      function renderHeaderAndProgress() {
+        const { totalHours, daysLogged } = computeTotals();
+        const req = state.profile && Number(state.profile.requiredHours) > 0 ? Number(state.profile.requiredHours) : 486;
+        const pct = Math.min(100, Math.round((totalHours / req) * 1000) / 10);
+        const remaining = Math.max(0, Math.round((req - totalHours) * 100) / 100);
+
+        const headerMeta = document.getElementById('header-status');
+        headerMeta.textContent = `${totalHours.toFixed(1)} / ${req} hrs · ${daysLogged} day${daysLogged === 1 ? '' : 's'}`;
+
+        document.getElementById('stat-hours').textContent = `${totalHours.toFixed(1)} hrs`;
+        document.getElementById('stat-required').textContent = `${req} hrs`;
+        document.getElementById('stat-days').textContent = String(daysLogged);
+        document.getElementById('today-progress-fill').style.width = `${pct}%`;
+        document.getElementById('today-progress-track').setAttribute('aria-valuenow', String(pct));
+        document.getElementById('stat-percent').textContent = `${pct.toFixed(1)}% complete`;
+        document.getElementById('stat-remaining').textContent = `${remaining.toFixed(1)} hrs remaining`;
+
+        const profLine = document.getElementById('progress-profile-line');
+        if (state.profile && (state.profile.name || state.profile.company)) {
+          const parts = [state.profile.name, state.profile.company].filter(Boolean);
+          profLine.textContent = parts.join(' · ');
+        } else {
+          profLine.textContent = 'Set your profile in Settings to track required hours.';
+        }
+      }
+
+      function renderTodaySidebar() {
+        renderHeaderAndProgress();
+        const formDate = document.getElementById('entry-date').value || todayStr();
+        document.getElementById('selected-date-label').textContent = `Entries for ${formatHumanDate(formDate)}`;
+
+        const matches = state.entries.filter((e) => e.date === formDate);
+        const container = document.getElementById('today-entries-list');
+        container.innerHTML = '';
+
+        if (!matches.length) {
+          const empty = document.createElement('p');
+          empty.className = 'field-hint';
+          empty.textContent = 'No entry logged for this date yet.';
+          container.appendChild(empty);
+          return;
+        }
+
+        matches.forEach((entry) => {
+          const row = document.createElement('div');
+          row.style.cssText = 'border:1px solid var(--border); border-radius:10px; padding:12px; display:flex; flex-direction:column; gap:6px; background:var(--bg);';
+          row.innerHTML = `
+            <div style="font-weight:700; font-size:14.5px;">${escapeHtml(entry.title)}</div>
+            <div class="meta-line tabular" style="font-size:12.5px;">
+              <span>${escapeHtml(entry.timeIn || '')}–${escapeHtml(entry.timeOut || '')}</span>
+              <span class="meta-sep">·</span>
+              <span>${Number(entry.hours || 0).toFixed(2)} hrs</span>
+              <span class="meta-sep">·</span>
+              <span>${(entry.photos || []).length} photo${(entry.photos || []).length === 1 ? '' : 's'}</span>
+            </div>
+          `;
+          const actions = document.createElement('div');
+          actions.className = 'btn-row';
+          actions.style.marginTop = '4px';
+
+          const viewBtn = document.createElement('button');
+          viewBtn.type = 'button';
+          viewBtn.className = 'btn btn-secondary';
+          viewBtn.style.minHeight = '38px';
+          viewBtn.style.padding = '6px 12px';
+          viewBtn.style.fontSize = '13px';
+          viewBtn.textContent = 'View';
+          viewBtn.addEventListener('click', () => openEntryDetail(entry.id));
+
+          const editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.className = 'btn btn-secondary';
+          editBtn.style.minHeight = '38px';
+          editBtn.style.padding = '6px 12px';
+          editBtn.style.fontSize = '13px';
+          editBtn.textContent = 'Edit';
+          editBtn.addEventListener('click', () => startEditEntry(entry.id));
+
+          actions.appendChild(viewBtn);
+          actions.appendChild(editBtn);
+          row.appendChild(actions);
+          container.appendChild(row);
+        });
+      }
+
+      /* ---------------------------------------------------------------------
+         7. ENTRY FORM LOGIC (Create, Edit, Delete)
+         --------------------------------------------------------------------- */
+      function resetEntryForm() {
+        document.getElementById('entry-id').value = '';
+        document.getElementById('form-mode-title').textContent = 'New Daily Entry';
+        document.getElementById('btn-save-entry').textContent = 'Save Daily Entry';
+        document.getElementById('btn-cancel-edit').classList.add('hidden');
+
+        document.getElementById('entry-date').value = todayStr();
+        document.getElementById('entry-time-in').value = '08:00';
+        document.getElementById('entry-time-out').value = '17:00';
+        document.getElementById('entry-break').value = '60';
+        document.getElementById('entry-department').value = state.profile?.department || '';
+        document.getElementById('entry-supervisor').value = state.profile?.supervisor || '';
+        document.getElementById('entry-title').value = '';
+        document.getElementById('entry-description').value = '';
+        document.getElementById('entry-tools').value = '';
+        document.getElementById('entry-learned').value = '';
+        document.getElementById('entry-problems').value = '';
+        state.draftPhotos = [];
+        renderDraftPhotos();
+        updateComputedHoursUI();
+        renderTodaySidebar();
+      }
+
+      function updateComputedHoursUI() {
+        const tIn = document.getElementById('entry-time-in').value;
+        const tOut = document.getElementById('entry-time-out').value;
+        const brk = document.getElementById('entry-break').value;
+        const hrs = computeHours(tIn, tOut, brk);
+        document.getElementById('computed-hours-display').textContent = `${hrs.toFixed(2)} hrs`;
+        return hrs;
+      }
+
+      function startEditEntry(entryId) {
+        const entry = state.entries.find((e) => e.id === entryId);
+        if (!entry) return;
+
+        document.getElementById('entry-id').value = entry.id;
+        document.getElementById('form-mode-title').textContent = `Editing Entry (${formatHumanDate(entry.date, false)})`;
+        document.getElementById('btn-save-entry').textContent = 'Update Daily Entry';
+        document.getElementById('btn-cancel-edit').classList.remove('hidden');
+
+        document.getElementById('entry-date').value = entry.date || todayStr();
+        document.getElementById('entry-time-in').value = entry.timeIn || '08:00';
+        document.getElementById('entry-time-out').value = entry.timeOut || '17:00';
+        document.getElementById('entry-break').value = String(entry.breakMinutes ?? 0);
+        document.getElementById('entry-department').value = entry.department || '';
+        document.getElementById('entry-supervisor').value = entry.supervisor || '';
+        document.getElementById('entry-title').value = entry.title || '';
+        document.getElementById('entry-description').value = entry.description || '';
+        document.getElementById('entry-tools').value = entry.tools || '';
+        document.getElementById('entry-learned').value = entry.learned || '';
+        document.getElementById('entry-problems').value = entry.problems || '';
+
+        state.draftPhotos = (entry.photos || []).map((p) => ({ ...p }));
+        renderDraftPhotos();
+        updateComputedHoursUI();
+        closeDetailModal();
+        switchTab('today');
+        document.getElementById('entry-title').focus();
+      }
+
+      async function saveEntryFromForm(e) {
+        e.preventDefault();
+        const idInput = document.getElementById('entry-id').value;
+        const date = document.getElementById('entry-date').value;
+        const timeIn = document.getElementById('entry-time-in').value;
+        const timeOut = document.getElementById('entry-time-out').value;
+        const breakMinutes = Math.max(0, Number(document.getElementById('entry-break').value) || 0);
+        const title = document.getElementById('entry-title').value.trim();
+        const description = document.getElementById('entry-description').value.trim();
+
+        if (!date) {
+          showToast('Please select a date.', 'warn');
+          document.getElementById('entry-date').focus();
+          return;
+        }
+        if (!title) {
+          showToast('Please enter a task title.', 'warn');
+          document.getElementById('entry-title').focus();
+          return;
+        }
+        if (!description) {
+          showToast('Please enter a detailed description of what you did.', 'warn');
+          document.getElementById('entry-description').focus();
+          return;
+        }
+
+        const existing = idInput ? state.entries.find((x) => x.id === idInput) : null;
+        const hours = computeHours(timeIn, timeOut, breakMinutes);
+        const now = Date.now();
+
+        const record = {
+          id: existing ? existing.id : uid(),
+          date,
+          timeIn,
+          timeOut,
+          breakMinutes,
+          hours,
+          department: document.getElementById('entry-department').value.trim(),
+          supervisor: document.getElementById('entry-supervisor').value.trim(),
+          title,
+          description,
+          tools: document.getElementById('entry-tools').value.trim(),
+          learned: document.getElementById('entry-learned').value.trim(),
+          problems: document.getElementById('entry-problems').value.trim(),
+          photos: state.draftPhotos.map((p) => ({
+            id: p.id || uid(),
+            dataUrl: p.dataUrl,
+            caption: (p.caption || '').trim(),
+            width: p.width || 0,
+            height: p.height || 0,
+            sizeBytes: p.sizeBytes || 0,
+          })),
+          createdAt: existing ? existing.createdAt : now,
+          updatedAt: now,
+        };
+
+        try {
+          await dbPut(STORE_ENTRIES, record);
+          if (existing) {
+            state.entries = sortEntriesNewestFirst(state.entries.map((x) => (x.id === record.id ? record : x)));
+            showToast('Entry updated.', 'success');
+          } else {
+            state.entries = sortEntriesNewestFirst([record, ...state.entries]);
+            showToast('Daily entry saved.', 'success');
+          }
+          resetEntryForm();
+          renderHeaderAndProgress();
+        } catch (err) {
+          handleStorageError(err, 'Could not save entry');
+        }
+      }
+
+      async function deleteEntryWithConfirm(entryId) {
+        const entry = state.entries.find((e) => e.id === entryId);
+        if (!entry) return;
+
+        const confirmed = await askConfirm({
+          title: 'Delete Journal Entry?',
+          message: `Remove "${entry.title}" (${formatHumanDate(entry.date)}) and its ${(entry.photos || []).length} photo(s)? This cannot be undone.`,
+          confirmLabel: 'Delete Entry',
+          danger: true,
+        });
+        if (!confirmed) return;
+
+        try {
+          await dbDelete(STORE_ENTRIES, entryId);
+          state.entries = state.entries.filter((e) => e.id !== entryId);
+          if (document.getElementById('entry-id').value === entryId) {
+            resetEntryForm();
+          }
+          closeDetailModal();
+          renderHeaderAndProgress();
+          if (state.activeTab === 'journal') renderJournal();
+          if (state.activeTab === 'today') renderTodaySidebar();
+          if (state.activeTab === 'report') renderReportView();
+          showToast('Entry deleted.', 'success');
+        } catch (err) {
+          handleStorageError(err, 'Could not delete entry');
+        }
+      }
+
+      /* ---------------------------------------------------------------------
+         8. JOURNAL VIEW (Search, Date Filter, Grouped by Week)
+         --------------------------------------------------------------------- */
+      function renderJournal() {
+        const query = document.getElementById('journal-search').value.trim().toLowerCase();
+        const dateFilter = document.getElementById('journal-date-filter').value;
+
+        const filtered = state.entries.filter((entry) => {
+          if (dateFilter && entry.date !== dateFilter) return false;
+          if (!query) return true;
+          const haystack = [
+            entry.title,
+            entry.description,
+            entry.tools,
+            entry.learned,
+            entry.problems,
+            entry.department,
+            entry.supervisor,
+            entry.date,
+            ...(entry.photos || []).map((p) => p.caption),
+          ].join(' ').toLowerCase();
+          return haystack.includes(query);
+        });
+
+        const countLine = document.getElementById('journal-count-line');
+        countLine.textContent = `${filtered.length} entr${filtered.length === 1 ? 'y' : 'ies'} shown · Newest first`;
+
+        const container = document.getElementById('journal-groups');
+        container.innerHTML = '';
+
+        if (!filtered.length) {
+          container.innerHTML = `
+            <div class="empty-state">
+              <h3>${state.entries.length ? 'No matching entries' : 'Your OJT journal is empty'}</h3>
+              <p>${state.entries.length ? 'Try clearing your keyword or date filter.' : 'Tap the Today tab below to log your first day of training.'}</p>
+            </div>
+          `;
+          return;
+        }
+
+        // Group entries by Monday-Sunday week (newest week first)
+        const groupsMap = new Map();
+        for (const entry of filtered) {
+          const wk = getWeekMondayStr(entry.date);
+          if (!groupsMap.has(wk)) groupsMap.set(wk, []);
+          groupsMap.get(wk).push(entry);
+        }
+
+        const sortedWeeks = Array.from(groupsMap.keys()).sort((a, b) => b.localeCompare(a));
+
+        for (const weekKey of sortedWeeks) {
+          const items = groupsMap.get(weekKey);
+          const weekHours = items.reduce((sum, e) => sum + (Number(e.hours) || 0), 0);
+
+          const groupEl = document.createElement('div');
+          groupEl.className = 'week-group';
+
+          const head = document.createElement('div');
+          head.className = 'week-group-head';
+          head.innerHTML = `
+            <div class="week-group-title">${escapeHtml(formatWeekLabel(weekKey))}</div>
+            <div class="meta-line tabular">
+              <span>${weekHours.toFixed(2)} hrs</span>
+              <span class="meta-sep">·</span>
+              <span>${items.length} entr${items.length === 1 ? 'y' : 'ies'}</span>
+            </div>
+          `;
+          groupEl.appendChild(head);
+
+          const listEl = document.createElement('div');
+          listEl.className = 'entry-list';
+
+          for (const entry of items) {
+            const card = document.createElement('article');
+            card.className = 'entry-card';
+
+            const metaParts = [
+              formatHumanDate(entry.date),
+              `${entry.timeIn || ''}${entry.timeOut ? '–' + entry.timeOut : ''}`,
+              `${Number(entry.hours || 0).toFixed(2)} hrs`,
+            ];
+            if (entry.department) metaParts.push(entry.department);
+
+            const metaHtml = metaParts
+              .map((p) => `<span>${escapeHtml(p)}</span>`)
+              .join('<span class="meta-sep">·</span>');
+
+            card.innerHTML = `
+              <div class="meta-line tabular">${metaHtml}</div>
+              <h3 class="entry-card-title">${escapeHtml(entry.title)}</h3>
+              <p class="entry-card-excerpt">${escapeHtml(entry.description)}</p>
+            `;
+
+            const photos = entry.photos || [];
+            if (photos.length > 0) {
+              const strip = document.createElement('div');
+              strip.className = 'entry-thumbs';
+              photos.slice(0, 4).forEach((p, i) => {
+                const img = document.createElement('img');
+                img.className = 'entry-thumb';
+                img.src = p.dataUrl;
+                img.alt = p.caption || `Photo ${i + 1}`;
+                img.loading = 'lazy';
+                strip.appendChild(img);
+              });
+              if (photos.length > 4) {
+                const more = document.createElement('span');
+                more.className = 'field-hint tabular';
+                more.textContent = `+${photos.length - 4} more`;
+                strip.appendChild(more);
+              }
+              card.appendChild(strip);
+            }
+
+            const actions = document.createElement('div');
+            actions.className = 'entry-actions';
+
+            const viewBtn = document.createElement('button');
+            viewBtn.type = 'button';
+            viewBtn.className = 'btn btn-secondary';
+            viewBtn.textContent = 'View';
+            viewBtn.addEventListener('click', () => openEntryDetail(entry.id));
+
+            const editBtn = document.createElement('button');
+            editBtn.type = 'button';
+            editBtn.className = 'btn btn-secondary';
+            editBtn.textContent = 'Edit';
+            editBtn.addEventListener('click', () => startEditEntry(entry.id));
+
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'btn btn-danger';
+            delBtn.textContent = 'Delete';
+            delBtn.addEventListener('click', () => deleteEntryWithConfirm(entry.id));
+
+            actions.appendChild(viewBtn);
+            actions.appendChild(editBtn);
+            actions.appendChild(delBtn);
+            card.appendChild(actions);
+            listEl.appendChild(card);
+          }
+
+          groupEl.appendChild(listEl);
+          container.appendChild(groupEl);
+        }
+      }
+
+      /* ---------------------------------------------------------------------
+         9. ENTRY DETAIL MODAL
+         --------------------------------------------------------------------- */
+      function openEntryDetail(entryId) {
+        const entry = state.entries.find((e) => e.id === entryId);
+        if (!entry) return;
+        state.detailEntryId = entryId;
+
+        document.getElementById('detail-title').textContent = entry.title;
+        const metaItems = [
+          formatHumanDate(entry.date),
+          `${entry.timeIn || ''}–${entry.timeOut || ''}`,
+          `${Number(entry.hours || 0).toFixed(2)} hrs`,
+          entry.department,
+          entry.supervisor ? `Supervisor: ${entry.supervisor}` : '',
+        ].filter(Boolean);
+        document.getElementById('detail-meta').innerHTML = metaItems
+          .map((m) => `<span>${escapeHtml(m)}</span>`)
+          .join('<span class="meta-sep">·</span>');
+
+        const body = document.getElementById('detail-body');
+        body.innerHTML = '';
+
+        const sections = [
+          ['Detailed Description', entry.description],
+          ['Tools / Equipment / Software Used', entry.tools],
+          ['What I Learned', entry.learned],
+          ['Problems Encountered & Solutions', entry.problems],
+        ];
+
+        for (const [label, val] of sections) {
+          if (!val) continue;
+          const block = document.createElement('div');
+          block.innerHTML = `
+            <div style="font-size:12.5px; font-weight:700; color:var(--text-subtle); margin-bottom:3px;">${escapeHtml(label)}</div>
+            <div style="font-size:14.5px; white-space:pre-wrap; line-height:1.55;">${escapeHtml(val)}</div>
+          `;
+          body.appendChild(block);
+        }
+
+        const photos = entry.photos || [];
+        if (photos.length) {
+          const pWrap = document.createElement('div');
+          pWrap.style.cssText = 'display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px;';
+          photos.forEach((p, idx) => {
+            const fig = document.createElement('figure');
+            fig.style.cssText = 'border:1px solid var(--border); border-radius:10px; padding:8px; background:var(--bg);';
+            fig.innerHTML = `
+              <img src="${p.dataUrl}" alt="${escapeHtml(p.caption || `Photo ${idx + 1}`)}" style="width:100%; max-height:280px; object-fit:contain; border-radius:6px; display:block;" />
+              ${p.caption ? `<figcaption style="margin-top:6px; font-size:13px; color:var(--text-muted);">${escapeHtml(p.caption)}</figcaption>` : ''}
+            `;
+            pWrap.appendChild(fig);
+          });
+          body.appendChild(pWrap);
+        }
+
+        document.getElementById('detail-modal').classList.remove('hidden');
+      }
+
+      function closeDetailModal() {
+        document.getElementById('detail-modal').classList.add('hidden');
+        state.detailEntryId = null;
+      }
+
+      /* ---------------------------------------------------------------------
+         10. WEEKLY REPORT GENERATOR & SELF-CONTAINED HTML EXPORTER
+         --------------------------------------------------------------------- */
+      function getAvailableWeekKeys() {
+        const weekSet = new Set();
+        const currentWeek = getWeekMondayStr(todayStr());
+        weekSet.add(currentWeek);
+
+        for (const e of state.entries) {
+          if (e.date) weekSet.add(getWeekMondayStr(e.date));
+        }
+
+        if (state.profile && state.profile.startDate) {
+          let cursor = getWeekMondayStr(state.profile.startDate);
+          let guard = 0;
+          while (cursor <= currentWeek && guard < 120) {
+            weekSet.add(cursor);
+            cursor = addDaysStr(cursor, 7);
+            guard++;
+          }
+        }
+
+        return Array.from(weekSet).sort((a, b) => b.localeCompare(a));
+      }
+
+      function buildWeekReportData(weekKey) {
+        const weekSunday = getWeekSundayStr(weekKey);
+        const entries = state.entries
+          .filter((e) => e.date >= weekKey && e.date <= weekSunday)
+          .sort((a, b) => a.date.localeCompare(b.date) || (a.timeIn || '').localeCompare(b.timeIn || ''));
+
+        const weekHours = Math.round(entries.reduce((s, e) => s + (Number(e.hours) || 0), 0) * 100) / 100;
+        const daysCount = new Set(entries.map((e) => e.date)).size;
+        const cumulativeHours = Math.round(
+          state.entries
+            .filter((e) => e.date <= weekSunday)
+            .reduce((s, e) => s + (Number(e.hours) || 0), 0) * 100
+        ) / 100;
+
+        const toolsSet = new Set();
+        const learnedList = [];
+        const challengesList = [];
+
+        for (const e of entries) {
+          if (e.tools) {
+            e.tools.split(/[,;\n]+/).map((t) => t.trim()).filter(Boolean).forEach((t) => toolsSet.add(t));
+          }
+          if (e.learned) {
+            learnedList.push({ date: e.date, title: e.title, text: e.learned });
+          }
+          if (e.problems) {
+            challengesList.push({ date: e.date, title: e.title, text: e.problems });
+          }
+        }
+
+        const reflection = state.reflections[weekKey]?.text || '';
+        const weekNum = getWeekNumber(weekKey);
+        const prof = state.profile || {};
+
+        return {
+          weekKey,
+          weekSunday,
+          weekNum,
+          dateRange: formatShortRange(weekKey),
+          entries,
+          weekHours,
+          daysCount,
+          cumulativeHours,
+          tools: Array.from(toolsSet),
+          learnedList,
+          challengesList,
+          reflection,
+          profile: prof,
+        };
+      }
+
+      function buildReportInnerHtml(data) {
+        const p = data.profile;
+        const supervisorNames = Array.from(new Set([
+          p.supervisor,
+          ...data.entries.map((e) => e.supervisor),
+        ].filter(Boolean))).join(', ') || 'Not specified';
+
+        const deptNames = Array.from(new Set([
+          p.department,
+          ...data.entries.map((e) => e.department),
+        ].filter(Boolean))).join(', ') || 'Not specified';
+
+        const weekLabel = data.weekNum >= 1 ? `Week ${data.weekNum}` : `Pre-OJT (Week ${data.weekNum})`;
+        const reqHours = Number(p.requiredHours) > 0 ? Number(p.requiredHours) : 486;
+
+        const summaryText = data.entries.length > 0
+          ? `During ${weekLabel} (${data.dateRange}), a total of ${data.weekHours.toFixed(2)} hours were rendered across ${data.daysCount} working day${data.daysCount === 1 ? '' : 's'} (${data.entries.length} task log${data.entries.length === 1 ? '' : 's'}). Cumulative training progress stands at ${data.cumulativeHours.toFixed(2)} of ${reqHours} required hours. Key focus areas included: ${data.entries.map((e) => e.title).slice(0, 5).join('; ')}${data.entries.length > 5 ? '; and additional tasks' : ''}.`
+          : `No daily entries have been logged for ${weekLabel} (${data.dateRange}).`;
+
+        const skillsHtml = (() => {
+          const items = [];
+          if (data.tools.length) {
+            items.push(`<li><strong>Tools &amp; Software Utilized:</strong> ${escapeHtml(data.tools.join(', '))}</li>`);
+          }
+          data.learnedList.forEach((l) => {
+            items.push(`<li><strong>${escapeHtml(formatHumanDate(l.date, false))} (${escapeHtml(l.title)}):</strong> ${escapeHtml(l.text)}</li>`);
+          });
+          return items.length
+            ? `<ul class="report-list">${items.join('')}</ul>`
+            : `<p class="report-p">No specific skills or learnings recorded for this week.</p>`;
+        })();
+
+        const challengesHtml = data.challengesList.length
+          ? `<ul class="report-list">${data.challengesList.map((c) => `<li><strong>${escapeHtml(formatHumanDate(c.date, false))} (${escapeHtml(c.title)}):</strong> ${escapeHtml(c.text)}</li>`).join('')}</ul>`
+          : `<p class="report-p">No problems or blockers reported for this week.</p>`;
+
+        const reflectionHtml = data.reflection.trim()
+          ? `<p class="report-p">${escapeHtml(data.reflection.trim())}</p>`
+          : `<p class="report-p" style="color:#64748b;">No weekly reflection added yet. Use the Weekly Reflection box above to include your reflection.</p>`;
+
+        const daysHtml = data.entries.length
+          ? data.entries.map((e, idx) => {
+              const photos = (e.photos || []);
+              const photosBlock = photos.length
+                ? `<div class="report-photos-grid">${photos.map((ph, pIdx) => `
+                    <figure class="report-photo-figure">
+                      <img src="${ph.dataUrl}" alt="${escapeHtml(ph.caption || `Day ${idx + 1} photo ${pIdx + 1}`)}" />
+                      ${ph.caption ? `<figcaption class="report-photo-caption">${escapeHtml(ph.caption)}</figcaption>` : ''}
+                    </figure>
+                  `).join('')}</div>`
+                : '';
+
+              return `
+                <section class="report-day">
+                  <div class="report-day-header">
+                    <div class="report-day-date">${escapeHtml(formatHumanDate(e.date))} · ${escapeHtml(e.title)}</div>
+                    <div class="report-day-hours tabular">${escapeHtml(e.timeIn || '')}–${escapeHtml(e.timeOut || '')} (${Number(e.hours || 0).toFixed(2)} hrs)</div>
+                  </div>
+                  ${e.department || e.supervisor ? `<div class="report-day-field" style="font-size:12.5px; color:#475569;">${[e.department ? `Department: ${escapeHtml(e.department)}` : '', e.supervisor ? `Supervisor: ${escapeHtml(e.supervisor)}` : ''].filter(Boolean).join(' · ')}</div>` : ''}
+                  <div class="report-day-field">
+                    <strong>Task Description</strong>
+                    <div class="report-p">${escapeHtml(e.description)}</div>
+                  </div>
+                  ${e.tools ? `<div class="report-day-field"><strong>Tools / Equipment / Software Used</strong><div class="report-p">${escapeHtml(e.tools)}</div></div>` : ''}
+                  ${e.learned ? `<div class="report-day-field"><strong>What I Learned</strong><div class="report-p">${escapeHtml(e.learned)}</div></div>` : ''}
+                  ${e.problems ? `<div class="report-day-field"><strong>Problems Encountered &amp; Solutions</strong><div class="report-p">${escapeHtml(e.problems)}</div></div>` : ''}
+                  ${photosBlock}
+                </section>
+              `;
+            }).join('')
+          : `<div class="report-day"><p class="report-p">No daily logs recorded for this period.</p></div>`;
+
+        return `
+          <header class="report-cover">
+            <div class="report-kicker">ON-THE-JOB TRAINING · WEEKLY ACCOMPLISHMENT REPORT</div>
+            <h2 class="report-h1">${escapeHtml(weekLabel)} (${escapeHtml(data.dateRange)})</h2>
+            <div class="report-meta-grid">
+              <div class="report-meta-item"><span class="report-meta-label">Student:</span><span>${escapeHtml(p.name || 'Not specified')}</span></div>
+              <div class="report-meta-item"><span class="report-meta-label">School:</span><span>${escapeHtml(p.school || 'Not specified')}</span></div>
+              <div class="report-meta-item"><span class="report-meta-label">Course:</span><span>${escapeHtml(p.course || 'Not specified')}</span></div>
+              <div class="report-meta-item"><span class="report-meta-label">Company:</span><span>${escapeHtml(p.company || 'Not specified')}</span></div>
+              <div class="report-meta-item"><span class="report-meta-label">Department:</span><span>${escapeHtml(deptNames)}</span></div>
+              <div class="report-meta-item"><span class="report-meta-label">Supervisor:</span><span>${escapeHtml(supervisorNames)}</span></div>
+              <div class="report-meta-item"><span class="report-meta-label">Week Hours:</span><span class="tabular"><strong>${data.weekHours.toFixed(2)} hrs</strong> (${data.daysCount} day${data.daysCount === 1 ? '' : 's'})</span></div>
+              <div class="report-meta-item"><span class="report-meta-label">Total OJT:</span><span class="tabular">${data.cumulativeHours.toFixed(2)} / ${reqHours} hrs</span></div>
+            </div>
+          </header>
+
+          <section class="report-section">
+            <h3 class="report-h2">Summary of the Week</h3>
+            <p class="report-p">${escapeHtml(summaryText)}</p>
+          </section>
+
+          <section class="report-section">
+            <h3 class="report-h2">Skills &amp; Knowledge Gained</h3>
+            ${skillsHtml}
+          </section>
+
+          <section class="report-section">
+            <h3 class="report-h2">Challenges &amp; Solutions</h3>
+            ${challengesHtml}
+          </section>
+
+          <section class="report-section">
+            <h3 class="report-h2">Weekly Reflection</h3>
+            ${reflectionHtml}
+          </section>
+
+          <div>
+            <h3 class="report-h2" style="margin-bottom:4px;">Day-by-Day Accomplishment Breakdown</h3>
+            ${daysHtml}
+          </div>
+        `;
+      }
+
+      function renderReportView() {
+        const weekKeys = getAvailableWeekKeys();
+        const select = document.getElementById('report-week-select');
+
+        if (!state.selectedWeekKey || !weekKeys.includes(state.selectedWeekKey)) {
+          state.selectedWeekKey = weekKeys[0];
+        }
+
+        select.innerHTML = '';
+        for (const wk of weekKeys) {
+          const sun = getWeekSundayStr(wk);
+          const wkHours = state.entries
+            .filter((e) => e.date >= wk && e.date <= sun)
+            .reduce((s, e) => s + (Number(e.hours) || 0), 0);
+          const opt = document.createElement('option');
+          opt.value = wk;
+          opt.textContent = `${formatWeekLabel(wk)} (${wkHours.toFixed(2)} hrs)`;
+          if (wk === state.selectedWeekKey) opt.selected = true;
+          select.appendChild(opt);
+        }
+
+        const reflectionBox = document.getElementById('report-reflection');
+        reflectionBox.value = state.reflections[state.selectedWeekKey]?.text || '';
+        document.getElementById('reflection-save-status').textContent = 'Auto-saved locally';
+
+        const data = buildWeekReportData(state.selectedWeekKey);
+        document.getElementById('report-paper').innerHTML = buildReportInnerHtml(data);
+      }
+
+      let reflectionTimer = null;
+      function handleReflectionInput() {
+        const weekKey = state.selectedWeekKey;
+        const text = document.getElementById('report-reflection').value;
+        const statusEl = document.getElementById('reflection-save-status');
+        statusEl.textContent = 'Saving...';
+
+        clearTimeout(reflectionTimer);
+        reflectionTimer = setTimeout(async () => {
+          const rec = { weekKey, text, updatedAt: Date.now() };
+          try {
+            await dbPut(STORE_REFLECTIONS, rec);
+            state.reflections[weekKey] = rec;
+            statusEl.textContent = 'Saved';
+            const data = buildWeekReportData(weekKey);
+            document.getElementById('report-paper').innerHTML = buildReportInnerHtml(data);
+          } catch (err) {
+            statusEl.textContent = 'Save failed';
+            handleStorageError(err, 'Could not save reflection');
+          }
+        }, 350);
+      }
+
+      function downloadWeeklyReportHtml() {
+        const data = buildWeekReportData(state.selectedWeekKey);
+        const bodyHtml = buildReportInnerHtml(data);
+        const weekTag = `Week-${data.weekNum}-${data.weekKey}`;
+        const standaloneDoc = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OJT Weekly Report - ${escapeHtml(weekTag)}</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f1f5f9; color: #0f172a; line-height: 1.55; }
+    .tabular { font-variant-numeric: tabular-nums; }
+    .report-paper { max-width: 820px; margin: 0 auto; background: #ffffff; padding: 36px 40px; border: 1px solid #cbd5e1; border-radius: 10px; }
+    .report-cover { border-bottom: 2px solid #0f172a; padding-bottom: 16px; margin-bottom: 20px; }
+    .report-kicker { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; color: #1d4ed8; margin-bottom: 4px; }
+    .report-h1 { margin: 0 0 12px; font-size: 22px; font-weight: 800; }
+    .report-meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px 20px; font-size: 13.5px; }
+    .report-meta-item { display: flex; gap: 6px; }
+    .report-meta-label { color: #475569; font-weight: 600; min-width: 96px; }
+    .report-section { margin-bottom: 20px; break-inside: avoid; }
+    .report-h2 { margin: 0 0 8px; font-size: 15px; font-weight: 700; border-bottom: 1px solid #cbd5e1; padding-bottom: 4px; }
+    .report-p { margin: 0; font-size: 14px; white-space: pre-wrap; color: #1e293b; }
+    .report-list { margin: 0; padding-left: 18px; font-size: 14px; color: #1e293b; }
+    .report-list li + li { margin-top: 4px; }
+    .report-day { border: 1px solid #cbd5e1; border-radius: 8px; padding: 14px 16px; margin-top: 16px; }
+    .report-day-header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; margin-bottom: 10px; }
+    .report-day-date { font-size: 15px; font-weight: 700; }
+    .report-day-hours { font-size: 13.5px; font-weight: 600; color: #1d4ed8; }
+    .report-day-field { margin-bottom: 10px; }
+    .report-day-field strong { display: block; font-size: 12px; color: #475569; margin-bottom: 2px; }
+    .report-photos-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 10px; }
+    .report-photo-figure { margin: 0; border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px; background: #f8fafc; break-inside: avoid; }
+    .report-photo-figure img { width: 100%; max-height: 260px; object-fit: contain; display: block; }
+    .report-photo-caption { margin-top: 6px; font-size: 12.5px; color: #334155; }
+    @media print {
+      @page { size: A4 portrait; margin: 14mm 14mm 16mm 14mm; }
+      body { background: #fff; padding: 0; }
+      .report-paper { border: 0; padding: 0; max-width: none; }
+      .report-day { break-before: page; page-break-before: always; }
+      .report-photo-figure img { max-height: 92mm; }
+    }
+  </style>
+</head>
+<body>
+  <article class="report-paper">${bodyHtml}</article>
+</body>
+</html>`;
+
+        const blob = new Blob([standaloneDoc], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `OJT-Report-${weekTag}.html`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('Weekly report HTML downloaded.', 'success');
+      }
+
+      /* ---------------------------------------------------------------------
+         11. PROFILE, SETTINGS, BACKUP EXPORT / IMPORT
+         --------------------------------------------------------------------- */
+      function populateProfileInputs() {
+        const p = state.profile || {};
+        document.getElementById('prof-name').value = p.name || '';
+        document.getElementById('prof-school').value = p.school || '';
+        document.getElementById('prof-course').value = p.course || '';
+        document.getElementById('prof-company').value = p.company || '';
+        document.getElementById('prof-department').value = p.department || '';
+        document.getElementById('prof-supervisor').value = p.supervisor || '';
+        document.getElementById('prof-start-date').value = p.startDate || todayStr();
+        document.getElementById('prof-required-hours').value = p.requiredHours || 486;
+      }
+
+      function renderSettingsView() {
+        populateProfileInputs();
+        const { totalHours, daysLogged, totalPhotos } = computeTotals();
+        const req = state.profile && Number(state.profile.requiredHours) > 0 ? Number(state.profile.requiredHours) : 486;
+        const pct = Math.min(100, Math.round((totalHours / req) * 1000) / 10);
+
+        document.getElementById('set-hours').textContent = totalHours.toFixed(1);
+        document.getElementById('set-days').textContent = String(daysLogged);
+        document.getElementById('set-photos').textContent = String(totalPhotos);
+        document.getElementById('set-progress-fill').style.width = `${pct}%`;
+        document.getElementById('set-progress-text').textContent = `${totalHours.toFixed(1)} / ${req} hrs (${pct.toFixed(1)}%)`;
+
+        // Estimate storage footprint of entries + photos
+        let bytes = 0;
+        for (const e of state.entries) {
+          bytes += JSON.stringify(e).length;
+        }
+        const sizeLabel = bytes > 1024 * 1024
+          ? `~${(bytes / (1024 * 1024)).toFixed(2)} MB used`
+          : `~${Math.round(bytes / 1024)} KB used`;
+        document.getElementById('set-storage-size').textContent = sizeLabel;
+      }
+
+      async function saveProfileObject(profileData) {
+        const record = {
+          id: PROFILE_KEY,
+          name: (profileData.name || '').trim(),
+          school: (profileData.school || '').trim(),
+          course: (profileData.course || '').trim(),
+          company: (profileData.company || '').trim(),
+          department: (profileData.department || '').trim(),
+          supervisor: (profileData.supervisor || '').trim(),
+          startDate: profileData.startDate || todayStr(),
+          requiredHours: Math.max(1, Number(profileData.requiredHours) || 486),
+          setupComplete: true,
+          updatedAt: Date.now(),
+        };
+        await dbPut(STORE_PROFILE, record);
+        state.profile = record;
+        renderHeaderAndProgress();
+        // Pre-fill Today form defaults if creating a new entry
+        if (!document.getElementById('entry-id').value) {
+          if (!document.getElementById('entry-department').value) {
+            document.getElementById('entry-department').value = record.department;
+          }
+          if (!document.getElementById('entry-supervisor').value) {
+            document.getElementById('entry-supervisor').value = record.supervisor;
+          }
+        }
+      }
+
+      async function exportBackupJson() {
+        try {
+          const payload = {
+            app: 'ojt-field-journal',
+            version: 1,
+            exportedAt: new Date().toISOString(),
+            profile: state.profile,
+            entries: state.entries,
+            reflections: Object.values(state.reflections),
+          };
+          const json = JSON.stringify(payload, null, 2);
+          const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `ojt-journal-backup-${todayStr()}.json`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          showToast('JSON backup exported.', 'success');
+        } catch (err) {
+          handleStorageError(err, 'Backup export failed');
+        }
+      }
+
+      async function importBackupFile(file) {
+        if (!file) return;
+        let parsed;
+        try {
+          const text = await file.text();
+          parsed = JSON.parse(text);
+        } catch {
+          showToast('Invalid JSON file. Please choose a valid OJT backup.', 'error');
+          return;
+        }
+
+        if (!parsed || !Array.isArray(parsed.entries)) {
+          showToast('Backup file does not match the OJT Journal format.', 'error');
+          return;
+        }
+
+        const photoCount = parsed.entries.reduce((s, e) => s + (Array.isArray(e.photos) ? e.photos.length : 0), 0);
+        const confirmed = await askConfirm({
+          title: 'Restore Backup?',
+          message: `This will replace your current journal with ${parsed.entries.length} entries and ${photoCount} photos from this backup.`,
+          confirmLabel: 'Restore Backup',
+          danger: true,
+        });
+        if (!confirmed) return;
+
+        try {
+          const tx = state.db.transaction([STORE_PROFILE, STORE_ENTRIES, STORE_REFLECTIONS], 'readwrite');
+          const pStore = tx.objectStore(STORE_PROFILE);
+          const eStore = tx.objectStore(STORE_ENTRIES);
+          const rStore = tx.objectStore(STORE_REFLECTIONS);
+
+          pStore.clear();
+          eStore.clear();
+          rStore.clear();
+
+          if (parsed.profile) {
+            pStore.put({ ...parsed.profile, id: PROFILE_KEY });
+          }
+          for (const entry of parsed.entries) {
+            if (entry && entry.id && entry.date) {
+              eStore.put(entry);
+            }
+          }
+          if (Array.isArray(parsed.reflections)) {
+            for (const ref of parsed.reflections) {
+              if (ref && ref.weekKey) rStore.put(ref);
+            }
+          }
+
+          await new Promise((resolve, reject) => {
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error || new Error('Restore transaction failed.'));
+            tx.onabort = () => reject(tx.error || new Error('Restore transaction aborted.'));
+          });
+
+          await loadAllData();
+          resetEntryForm();
+          renderSettingsView();
+          renderHeaderAndProgress();
+          showToast(`Restored ${state.entries.length} entries successfully.`, 'success');
+        } catch (err) {
+          handleStorageError(err, 'Could not restore backup');
+        }
+      }
+
+      /* ---------------------------------------------------------------------
+         12. PWA INSTALL, OFFLINE INDICATOR & SERVICE WORKER HOOKUP
+         --------------------------------------------------------------------- */
+      function initPWAAndConnectivity() {
+        const offlineBanner = document.getElementById('offline-banner');
+        const syncOnline = () => {
+          offlineBanner.classList.toggle('hidden', navigator.onLine);
+        };
+        window.addEventListener('online', syncOnline);
+        window.addEventListener('offline', syncOnline);
+        syncOnline();
+
+        // Generate a PNG apple-touch-icon dynamically on iOS Safari (iOS requires PNG, not SVG)
+        try {
+          const c = document.createElement('canvas');
+          c.width = 180;
+          c.height = 180;
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = '#1d4ed8';
+          ctx.fillRect(0, 0, 180, 180);
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 10;
+          ctx.lineJoin = 'round';
+          ctx.lineCap = 'round';
+          ctx.strokeRect(46, 36, 88, 108);
+          ctx.beginPath();
+          ctx.moveTo(64, 76); ctx.lineTo(116, 76);
+          ctx.moveTo(64, 102); ctx.lineTo(100, 102);
+          ctx.stroke();
+          const touchLink = document.createElement('link');
+          touchLink.rel = 'apple-touch-icon';
+          touchLink.href = c.toDataURL('image/png');
+          document.head.appendChild(touchLink);
+        } catch {
+          // Non-critical if canvas blocked
+        }
+
+        const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+        const isIOS = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
+        const installBtn = document.getElementById('btn-pwa-install');
+        const iosBtn = document.getElementById('btn-ios-guide');
+        const pwaText = document.getElementById('pwa-status-text');
+
+        if (isStandalone) {
+          pwaText.textContent = 'Running as an installed app on your home screen.';
+        } else if (isIOS) {
+          iosBtn.classList.remove('hidden');
+        }
+
+        window.addEventListener('beforeinstallprompt', (e) => {
+          e.preventDefault();
+          state.deferredInstallPrompt = e;
+          if (!isStandalone) {
+            installBtn.classList.remove('hidden');
+          }
+        });
+
+        window.addEventListener('appinstalled', () => {
+          state.deferredInstallPrompt = null;
+          installBtn.classList.add('hidden');
+          pwaText.textContent = 'Installed to your device home screen.';
+          showToast('App installed to home screen.', 'success');
+        });
+
+        installBtn.addEventListener('click', async () => {
+          if (!state.deferredInstallPrompt) return;
+          await state.deferredInstallPrompt.prompt();
+          const { outcome } = await state.deferredInstallPrompt.userChoice;
+          if (outcome === 'accepted') {
+            installBtn.classList.add('hidden');
+          }
+          state.deferredInstallPrompt = null;
+        });
+
+        iosBtn.addEventListener('click', () => {
+          document.getElementById('ios-modal').classList.remove('hidden');
+        });
+        document.getElementById('btn-close-ios').addEventListener('click', () => {
+          document.getElementById('ios-modal').classList.add('hidden');
+        });
+
+        // Register companion manifest.json and sw.js only when served over HTTP(S)
+        if (location.protocol === 'http:' || location.protocol === 'https:') {
+          fetch('./manifest.json', { method: 'HEAD' })
+            .then((res) => {
+              if (res.ok) {
+                const link = document.createElement('link');
+                link.rel = 'manifest';
+                link.href = './manifest.json';
+                document.head.appendChild(link);
+              }
+            })
+            .catch(() => {});
+
+          if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('./sw.js').catch(() => {
+              // Silent fallback when running as a standalone file without sw.js
+            });
+          }
+        }
+      }
+
+      /* ---------------------------------------------------------------------
+         13. EVENT WIRING & INITIALIZATION
+         --------------------------------------------------------------------- */
+      function bindEvents() {
+        // Bottom Nav tabs
+        document.querySelectorAll('.nav-btn').forEach((btn) => {
+          btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+        });
+
+        // Form time & date live listeners
+        ['entry-time-in', 'entry-time-out', 'entry-break'].forEach((id) => {
+          document.getElementById(id).addEventListener('input', updateComputedHoursUI);
+        });
+        document.getElementById('entry-date').addEventListener('change', renderTodaySidebar);
+
+        // Photo triggers (Gallery & Camera)
+        const galleryInput = document.getElementById('input-gallery');
+        const cameraInput = document.getElementById('input-camera');
+        document.getElementById('btn-pick-gallery').addEventListener('click', () => {
+          galleryInput.value = '';
+          galleryInput.click();
+        });
+        document.getElementById('btn-take-photo').addEventListener('click', () => {
+          cameraInput.value = '';
+          try {
+            cameraInput.click();
+          } catch (err) {
+            showToast('Could not open camera. Try choosing a photo from Gallery.', 'error');
+          }
+        });
+        galleryInput.addEventListener('change', (e) => handlePhotoFiles(e.target.files));
+        cameraInput.addEventListener('change', (e) => handlePhotoFiles(e.target.files));
+
+        // Form submit & cancel edit
+        document.getElementById('entry-form').addEventListener('submit', saveEntryFromForm);
+        document.getElementById('btn-cancel-edit').addEventListener('click', resetEntryForm);
+
+        // Journal filters
+        document.getElementById('journal-search').addEventListener('input', renderJournal);
+        document.getElementById('journal-date-filter').addEventListener('change', renderJournal);
+        document.getElementById('btn-clear-filters').addEventListener('click', () => {
+          document.getElementById('journal-search').value = '';
+          document.getElementById('journal-date-filter').value = '';
+          renderJournal();
+        });
+
+        // Entry detail modal controls
+        document.getElementById('btn-close-detail').addEventListener('click', closeDetailModal);
+        document.getElementById('detail-modal').addEventListener('click', (e) => {
+          if (e.target === e.currentTarget) closeDetailModal();
+        });
+        document.getElementById('btn-detail-edit').addEventListener('click', () => {
+          if (state.detailEntryId) startEditEntry(state.detailEntryId);
+        });
+        document.getElementById('btn-detail-delete').addEventListener('click', () => {
+          if (state.detailEntryId) deleteEntryWithConfirm(state.detailEntryId);
+        });
+
+        // Weekly report controls
+        document.getElementById('report-week-select').addEventListener('change', (e) => {
+          state.selectedWeekKey = e.target.value;
+          renderReportView();
+        });
+        document.getElementById('report-reflection').addEventListener('input', handleReflectionInput);
+        document.getElementById('btn-print-report').addEventListener('click', () => {
+          window.print();
+        });
+        document.getElementById('btn-download-report-html').addEventListener('click', downloadWeeklyReportHtml);
+
+        // Profile form (Settings)
+        document.getElementById('profile-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          try {
+            await saveProfileObject({
+              name: document.getElementById('prof-name').value,
+              school: document.getElementById('prof-school').value,
+              course: document.getElementById('prof-course').value,
+              company: document.getElementById('prof-company').value,
+              department: document.getElementById('prof-department').value,
+              supervisor: document.getElementById('prof-supervisor').value,
+              startDate: document.getElementById('prof-start-date').value,
+              requiredHours: document.getElementById('prof-required-hours').value,
+            });
+            renderSettingsView();
+            showToast('Profile settings saved.', 'success');
+          } catch (err) {
+            handleStorageError(err, 'Could not save profile');
+          }
+        });
+
+        // One-time Setup modal
+        document.getElementById('setup-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          try {
+            await saveProfileObject({
+              name: document.getElementById('setup-name').value,
+              school: document.getElementById('setup-school').value,
+              course: document.getElementById('setup-course').value,
+              company: document.getElementById('setup-company').value,
+              department: document.getElementById('setup-department').value,
+              supervisor: document.getElementById('setup-supervisor').value,
+              startDate: document.getElementById('setup-start-date').value,
+              requiredHours: document.getElementById('setup-required-hours').value,
+            });
+            document.getElementById('setup-modal').classList.add('hidden');
+            resetEntryForm();
+            showToast('Profile saved. Ready to log your first day!', 'success');
+          } catch (err) {
+            handleStorageError(err, 'Could not save profile');
+          }
+        });
+
+        document.getElementById('btn-skip-setup').addEventListener('click', async () => {
+          try {
+            await saveProfileObject({
+              startDate: todayStr(),
+              requiredHours: 486,
+            });
+          } catch {
+            // Allow skipping even if storage is unavailable
+          }
+          document.getElementById('setup-modal').classList.add('hidden');
+        });
+
+        // Backup export & import
+        const importInput = document.getElementById('input-import-backup');
+        document.getElementById('btn-export-backup').addEventListener('click', exportBackupJson);
+        document.getElementById('btn-import-backup').addEventListener('click', () => {
+          importInput.value = '';
+          importInput.click();
+        });
+        importInput.addEventListener('change', (e) => {
+          if (e.target.files && e.target.files[0]) {
+            importBackupFile(e.target.files[0]);
+          }
+        });
+
+        // Escape key closes open modals
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') {
+            closeDetailModal();
+            document.getElementById('ios-modal').classList.add('hidden');
+          }
+        });
+      }
+
+      async function initApp() {
+        initPWAAndConnectivity();
+        bindEvents();
+
+        // Update today heading cleanly
+        document.getElementById('today-subheading').textContent = `${formatHumanDate(todayStr())} · Document tasks, hours rendered, and field photos.`;
+        document.getElementById('setup-start-date').value = todayStr();
+
+        try {
+          state.db = await openDatabase();
+          await loadAllData();
+          resetEntryForm();
+          renderHeaderAndProgress();
+
+          if (!state.profile || !state.profile.setupComplete) {
+            document.getElementById('setup-modal').classList.remove('hidden');
+          }
+        } catch (err) {
+          handleStorageError(err, 'Storage initialization failed');
+        }
+      }
+
+      document.addEventListener('DOMContentLoaded', initApp);
+    })();
+  </script>
+</body>
+</html>
