@@ -1621,6 +1621,27 @@
     </div>
   </div>
 
+  <!-- iOS Home Screen Print / Save as PDF Helper Modal -->
+  <div id="ios-print-modal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="ios-print-title">
+    <div class="modal-panel modal-sm">
+      <div class="modal-head">
+        <h2 class="modal-title" id="ios-print-title">Save PDF on iPhone / iPad</h2>
+        <button type="button" class="btn btn-ghost" id="btn-close-ios-print" aria-label="Close">Close</button>
+      </div>
+      <p style="font-size:14px; color:var(--text-muted); margin-bottom:12px;">
+        Apple disables the Print button inside Home Screen web apps. Use one of these two quick ways to save your PDF:
+      </p>
+      <ol style="padding-left:18px; font-size:13.5px; color:var(--text-muted); display:flex; flex-direction:column; gap:8px; margin-bottom:16px;">
+        <li>Tap <strong>Share / Save Report</strong> below, choose <strong>Save to Files</strong> (or <strong>Print</strong>), then open the saved file in Safari/Files → tap <strong>Share → Print</strong> → pinch outward on the preview → <strong>Save to Files</strong> as PDF.</li>
+        <li>Or tap <strong>Export Backup (.json)</strong> below, open your app URL in <strong>Safari</strong>, import the backup in Settings, and tap <strong>Print / Save as PDF</strong> there.</li>
+      </ol>
+      <div class="form-grid">
+        <button type="button" class="btn btn-primary btn-lg btn-block" id="btn-ios-share-report">Share / Save Report (.html)</button>
+        <button type="button" class="btn btn-secondary btn-block" id="btn-ios-export-backup">Export Backup (.json)</button>
+      </div>
+    </div>
+  </div>
+
   <!-- =======================================================================
        APPLICATION SCRIPT (Pure Vanilla JS + IndexedDB + Canvas Compression)
        ======================================================================= -->
@@ -2802,7 +2823,7 @@
         }, 350);
       }
 
-      function downloadWeeklyReportHtml() {
+      function buildWeeklyReportHtmlFile() {
         const data = buildWeekReportData(state.selectedWeekKey);
         const bodyHtml = buildReportInnerHtml(data);
         const weekTag = `Week-${data.weekNum}-${data.weekKey}`;
@@ -2851,17 +2872,42 @@
   <article class="report-paper">${bodyHtml}</article>
 </body>
 </html>`;
+        return { filename: `OJT-Report-${weekTag}.html`, content: standaloneDoc };
+      }
 
-        const blob = new Blob([standaloneDoc], { type: 'text/html;charset=utf-8' });
+      async function saveOrShareFile(filename, content, mimeType) {
+        const isIOS = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
+        const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+        const blob = new Blob([content], { type: mimeType });
+
+        if ((isIOS && isStandalone) && typeof File === 'function' && navigator.share && navigator.canShare) {
+          try {
+            const file = new File([blob], filename, { type: mimeType.split(';')[0] });
+            if (navigator.canShare({ files: [file] })) {
+              await navigator.share({ files: [file], title: filename });
+              return 'shared';
+            }
+          } catch (err) {
+            if (err && err.name === 'AbortError') return 'cancelled';
+          }
+        }
+
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `OJT-Report-${weekTag}.html`;
+        a.download = filename;
         document.body.appendChild(a);
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
-        showToast('Weekly report HTML downloaded.', 'success');
+        return 'downloaded';
+      }
+
+      async function downloadWeeklyReportHtml() {
+        const { filename, content } = buildWeeklyReportHtmlFile();
+        const result = await saveOrShareFile(filename, content, 'text/html;charset=utf-8');
+        if (result === 'downloaded') showToast('Weekly report HTML downloaded.', 'success');
+        if (result === 'shared') showToast('Report ready in Share sheet.', 'success');
       }
 
       /* ---------------------------------------------------------------------
@@ -2941,16 +2987,9 @@
             reflections: Object.values(state.reflections),
           };
           const json = JSON.stringify(payload, null, 2);
-          const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `ojt-journal-backup-${todayStr()}.json`;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          setTimeout(() => URL.revokeObjectURL(url), 1000);
-          showToast('JSON backup exported.', 'success');
+          const result = await saveOrShareFile(`ojt-journal-backup-${todayStr()}.json`, json, 'application/json;charset=utf-8');
+          if (result === 'downloaded') showToast('JSON backup exported.', 'success');
+          if (result === 'shared') showToast('Backup ready in Share sheet.', 'success');
         } catch (err) {
           handleStorageError(err, 'Backup export failed');
         }
@@ -3188,7 +3227,24 @@
         });
         document.getElementById('report-reflection').addEventListener('input', handleReflectionInput);
         document.getElementById('btn-print-report').addEventListener('click', () => {
+          const isIOS = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
+          const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+          if (isIOS && isStandalone) {
+            document.getElementById('ios-print-modal').classList.remove('hidden');
+            return;
+          }
           window.print();
+        });
+        document.getElementById('btn-close-ios-print').addEventListener('click', () => {
+          document.getElementById('ios-print-modal').classList.add('hidden');
+        });
+        document.getElementById('btn-ios-share-report').addEventListener('click', async () => {
+          document.getElementById('ios-print-modal').classList.add('hidden');
+          await downloadWeeklyReportHtml();
+        });
+        document.getElementById('btn-ios-export-backup').addEventListener('click', async () => {
+          document.getElementById('ios-print-modal').classList.add('hidden');
+          await exportBackupJson();
         });
         document.getElementById('btn-download-report-html').addEventListener('click', downloadWeeklyReportHtml);
 
@@ -3265,6 +3321,7 @@
           if (e.key === 'Escape') {
             closeDetailModal();
             document.getElementById('ios-modal').classList.add('hidden');
+            document.getElementById('ios-print-modal').classList.add('hidden');
           }
         });
       }

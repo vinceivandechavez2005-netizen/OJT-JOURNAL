@@ -1,8 +1,9 @@
 // Service Worker for OJT Field Journal (Offline-first cache)
-const CACHE_NAME = 'ojt-journal-v1';
+const CACHE_NAME = 'ojt-journal-v2';
 const ASSETS = [
   './',
   './index.html',
+  './ojt-journal.html',
   './manifest.json',
   './icon.svg',
   './pwa-192x192.png',
